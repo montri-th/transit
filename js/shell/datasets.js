@@ -15,7 +15,9 @@
  * the owner's confirmation of 2026-11-27; montri-th/tourism: attractions, activities and communities) joined in 0.6.6,
  * 2026-11-27. Administrative Area (registry research.TH.local-administrative-organizations, the research sheet
  * “Administrative area”: provinces, อปท. and Bangkok's แขวง; montri-th/administrativearea) joined in 0.6.7, 2026-12-02, in
- * Location by the owner's answer of that day (“Location (Recommended)”; the registry row had no dataset_group yet). Factory's demo address
+ * Location by the owner's answer of that day (“Location (Recommended)”; the registry row had no dataset_group yet). Road
+ * (registry research.TH.road, group Living with review status proposed, read 2026-12-04; montri-th/road: public roads by
+ * type, reported traffic volumes and who maintains them) joined in 0.6.8, 2026-12-04. Factory's demo address
  * was added to the registry on 2026-11-08. Industrial Estate (registry
  * research.TH.industrial_estates, group Land) lives inside the Factory repository: `pages` is its path on GitHub Pages
  * (montri-th.github.io/factory/industrialestate/), `path` its path on the CityMETER Pages site (0.5.4). `at: true` marks a demo on citymeter-shell: it opens
@@ -23,7 +25,8 @@
  * carries). The others open their own start page until they move onto the shell (since 0.4.3 every demo is on it).
  * `en: true` marks a demo whose pages declare English (0.5.0: Office; 0.5.1: Hotel, Hospital; 0.5.2: School, Government
  * Office, Factory; 0.5.3: Pharmacy, Restaurants; 0.5.4: Industrial Estate; 0.6.1: University; 0.6.2: Commercial
- * District; 0.6.3: Housing Estate; 0.6.4: Shopping Center; 0.6.6: Tourism; 0.6.7: Administrative Area): from an English page its link carries lang=en.
+ * District; 0.6.3: Housing Estate; 0.6.4: Shopping Center; 0.6.6: Tourism; 0.6.7: Administrative Area; 0.6.8: Road): from an English page
+ * its link carries lang=en.
  * Names are the English names the demos show in their header (live 2026-11-08), except Shopping Center, whose header
  * reads ศูนย์การค้า (“Shopping centers” in English since its 0.7.0). Change this list only when the registry or a demo changes, in every
  * repository at once.
@@ -52,6 +55,7 @@ export const DEMOS = Object.freeze([
   {path: 'tourism', name: 'Tourism', group: 'Location', at: true, en: true},
   {path: 'governmentoffice', name: 'Government Office', group: 'Living', at: true, en: true},
   {path: 'hospital', name: 'Hospital', group: 'Living', at: true, en: true},
+  {path: 'road', name: 'Road', group: 'Living', at: true, en: true},
   {path: 'school', name: 'School', group: 'Living', at: true, en: true},
   {path: 'transit', name: 'Transit', group: 'Living', at: true},
   {path: 'university', name: 'University', group: 'Living', at: true, en: true},
