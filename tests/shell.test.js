@@ -1007,3 +1007,63 @@ test('trend.css and trend.js write no colour value, position nothing over the ma
   assert.match(css, /\.trend-table-fold > summary \{[^}]*min-height: 44px;/);
   assert.ok(!/border-left|border-inline-start/.test(css), 'no coloured side rail (LDS LAYOUT-01)');
 });
+
+/* ---------- shell 0.7.1: data that is slow to arrive ---------- */
+
+/** The launch card in a stand-in page that counts reloads; `seed` fills sessionStorage. */
+function launchCard({seed = {}} = {}) {
+  const listeners = {};
+  const m = new Map(Object.entries(seed));
+  const session = {getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k)};
+  const node = () => ({dataset: {}, style: {}, setAttribute() {}, appendChild() {}, append() {}, addEventListener() {}, remove() {}});
+  const root = {dataset: {}, style: {}, lang: 'th'};
+  let reloads = 0;
+  const win = {
+    location: {search: '', hash: '', protocol: 'https:', origin: 'https://example.test', pathname: '/school/', href: 'https://example.test/school/', reload: () => { reloads += 1; }},
+    localStorage: {getItem: () => null, setItem() {}, removeItem() {}}, sessionStorage: session, matchMedia: () => ({matches: false}),
+    addEventListener: (name, fn) => { (listeners[name] ||= []).push(fn); }, dispatch: (name, detail) => (listeners[name] || []).forEach(fn => fn({detail})),
+    setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, performance: {mark() {}}, navigator: {userAgent: 'test'}, innerWidth: 393, innerHeight: 659, devicePixelRatio: 3,
+  };
+  const doc = {
+    currentScript: {dataset: {public: 'https://example.test/school/', name: 'Test', themeKey: 'citymeter-test-theme'}}, documentElement: root, head: node(), body: null, visibilityState: 'visible',
+    querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, createElement: node, createElementNS: node, addEventListener() {},
+  };
+  const source = readFileSync(new URL('launch.js', SHELL), 'utf8');
+  new Function('window', 'document', 'URL', 'URLSearchParams', 'MutationObserver', 'CustomEvent', source)(win, doc, URL, URLSearchParams, class { observe() {} disconnect() {} }, class {});
+  return {root, reloads: () => reloads, dispatch: win.dispatch, retryMark: () => m.get('citymeter-launch-retry:/school/')};
+}
+
+test('data that does not arrive, or a page that does not start in time, reloads the page once; a 4xx or a wrong file shows the card (shell 0.7.1)', () => {
+  for (const detail of [{phase: 'data', resource: 'data/schools.json'}, {phase: 'data', status: 503}, {phase: 'data', status: 0}, {phase: 'startup-timeout'}]) {
+    const card = launchCard();
+    card.dispatch('citymeter:load-error', {message: 'x', ...detail});
+    assert.equal(card.reloads(), 1, JSON.stringify(detail));
+    assert.equal(card.root.dataset.launchState, 'retry');
+    assert.ok(Number(card.retryMark()) > 0, 'the retry is marked for this page');
+  }
+  for (const detail of [{phase: 'data', status: 404}, {phase: 'data-schema'}, {phase: 'startup', resource: 'data/schools.json'}, {message: 'x'}]) {
+    const card = launchCard();
+    card.dispatch('citymeter:load-error', {message: 'x', ...detail});
+    assert.equal(card.reloads(), 0, JSON.stringify(detail));
+    assert.equal(card.root.dataset.launchState, 'error');
+  }
+  // the second try that fails within ten minutes shows the card: once at most, however long each try waits
+  const again = launchCard({seed: {'citymeter-launch-retry:/school/': String(Date.now() - 4 * 60 * 1000)}});
+  again.dispatch('citymeter:load-error', {message: 'x', phase: 'data'});
+  assert.equal(again.reloads(), 0);
+  assert.equal(again.root.dataset.launchState, 'error');
+  const later = launchCard({seed: {'citymeter-launch-retry:/school/': String(Date.now() - 11 * 60 * 1000)}});
+  later.dispatch('citymeter:load-error', {message: 'x', phase: 'data'});
+  assert.equal(later.reloads(), 1, 'a failure on another visit, ten minutes later, may retry again');
+});
+
+test('the launch card waits three minutes for the page to start, and ten minutes between retries (shell 0.7.1)', () => {
+  const launch = readFileSync(new URL('launch.js', SHELL), 'utf8');
+  assert.match(launch, /const RETRY_WINDOW_MS=600000,STARTUP_MS=180000;/);
+  assert.ok(launch.includes("'No citymeter:ready event received within 180 seconds.'}),STARTUP_MS);"));
+  assert.ok(!/received within 60 seconds/.test(launch));
+  assert.ok(launch.includes("'No citymeter:ready event received within 180 seconds of '+progress}),STARTUP_MS);"), 'a longer load (citymeter:progress) waits as long');
+  assert.ok(!/,180000\)|,60000\)/.test(launch), 'one constant for the wait');
+  const css = readFileSync(new URL('../../trend.css', SHELL), 'utf8');
+  assert.match(css, /\.trend-table-fold \{ min-width: 0; overflow-x: auto; \}/, 'a wide table scrolls inside its fold');
+});
