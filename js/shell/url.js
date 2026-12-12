@@ -8,6 +8,9 @@
  *   e       the thing open — `<kind>:<id>`, split at the first colon; the id is the registry's stable key, verbatim
  *   n       network — `<kind>:<id>` (brand | company | operator | line)
  *   m       measure · f.<name> filters · focus · view · v3d · cam · lang
+ *   t       the period on view (0.7.0): `yyyy` or `yyyy-mm` in the Christian era, never the Buddhist era; production
+ *           reads ?y= and ?m= (m=0 the whole year), the demos keep `m` for the measure. An invalid value is dropped
+ *           without an error, and the page shows its latest period
  * Changing d, at, e or n adds a browser history entry, so the back button goes up a level; every other change
  * replaces the current entry. `/`, `:` and `,` stay readable in the address (RFC 3986 allows them in a query).
  *
@@ -24,11 +27,23 @@ import {parseAt, formatAt, clampAt} from './area-path.js';
 /** Keys whose change adds a browser history entry. */
 export const LEVEL_KEYS = Object.freeze(['d', 'at', 'e', 'n']);
 /** Keys of the shared grammar (filters are `f.<name>`). */
-export const SHARED_KEYS = Object.freeze(['d', 'at', 'e', 'n', 'part', 'm', 'focus', 'cmp', 'view', 'v3d', 'cam', 'camx', 'lang']);
-const HEAD = ['d', 'at', 'e', 'n', 'part', 'm'];
+export const SHARED_KEYS = Object.freeze(['d', 'at', 'e', 'n', 'part', 'm', 't', 'focus', 'cmp', 'view', 'v3d', 'cam', 'camx', 'lang']);
+const HEAD = ['d', 'at', 'e', 'n', 'part', 'm', 't'];
 const TAIL = ['focus', 'cmp', 'view', 'v3d', 'cam', 'camx', 'lang'];
 const SHARED = new Set(SHARED_KEYS);
 const KIND = /^[a-z][a-z0-9-]*$/;
+const TIME = /^(\d{4})(?:-(0[1-9]|1[0-2]))?$/;
+
+/** `t` → {year, month} (month 0 = the whole year) · a Buddhist-era year, a month 13 or anything else → null. */
+export function parseTime(value) {
+  const m = TIME.exec(typeof value === 'string' ? value.trim() : '');
+  if (!m || Number(m[1]) < 1900 || Number(m[1]) > 2100) return null;
+  return {year: Number(m[1]), month: m[2] ? Number(m[2]) : 0};
+}
+
+/** {year, month} → '2026' or '2026-10' (the form of the address and of the trend files). */
+export const formatTime = time => (time ? (time.month ? `${time.year}-${String(time.month).padStart(2, '0')}` : String(time.year)) : '');
+
 /** Own parameter → shared key, unless a dataset says otherwise. */
 const RENAME = Object.freeze({metric: 'm', areas: 'focus', view: 'view', view3d: 'v3d'});
 
@@ -87,7 +102,7 @@ export function createCodec(config) {
   const filters = (config.filters || []).filter(f => f !== place.province);
   const levelKeys = (config.levelFilters || []).filter(f => filters.includes(f)).map(f => `f.${f}`);
   const rename = config.rename || RENAME;
-  const owned = new Set([place.province, place.D, place.S, place.M, place.L, ...Object.keys(items), ...Object.keys(networks), ...filters, ...Object.keys(rename)].filter(Boolean));
+  const owned = new Set([place.province, place.D, place.S, place.M, place.L, ...Object.keys(items), ...Object.keys(networks), ...filters, ...Object.keys(rename), 't'].filter(Boolean));
   const provinceOf = config.provinceOf || (() => '');
 
   /** Own parameters (as the dataset writes them) → shared grammar (URLSearchParams). */
@@ -125,6 +140,8 @@ export function createCodec(config) {
     if (path && at.kind !== 'P' && province) out.set('f.province', province);
     for (const f of filters) { const v = own.get(f); if (v) out.set(`f.${f}`, v); }
     for (const [mine, shared] of Object.entries(rename)) if (own.get(mine)) out.set(shared, own.get(mine));
+    const time = parseTime(own.get('t'));
+    if (time) out.set('t', formatTime(time));
     for (const [k, v] of own) if (!owned.has(k) && !out.has(k)) out.set(k, v);
     return out; // key order is serialize()'s job
   }
@@ -154,6 +171,8 @@ export function createCodec(config) {
     if (net && netKinds[net.kind]) own.set(netKinds[net.kind], net.id);
     for (const [mine, shared] of Object.entries(rename)) if (src.has(shared)) own.set(mine, src.get(shared));
     for (const f of filters) if (src.has(`f.${f}`)) own.set(f, src.get(`f.${f}`));
+    const time = parseTime(src.get('t'));
+    if (time) own.set('t', formatTime(time)); // an invalid `t` is dropped: the page shows its latest period
     for (const [k, v] of src) {
       if (SHARED.has(k) || k.startsWith('f.')) continue;
       if (owned.has(k)) legacy = true;

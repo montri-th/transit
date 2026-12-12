@@ -1,0 +1,85 @@
+/* citymeter-shell · the trend panel (0.7.0, js/shell/trend.js). The same bytes in every demo (js/shell/manifest.json
+   `shared`): edit it everywhere at once.
+   Colour: the theme's tokens only — landometer-series-10-v8 (`--series-N-ink` for lines and edges, `--series-N-fill`
+   for bars, DATAVIZ-05) and the EVID-05 tokens of assets/theme.css; this file writes no colour value and changes no
+   data colour with opacity. A series differs by its dash and its marker too, so colour is never the only cue.
+   Place: nothing here is positioned or stacked; the demo puts the panel in its own panel, sheet or bottom strip,
+   never over the map. Size: no text under the caption role (0.75rem); every control is a 44 px capsule (CTRL-01). */
+
+.trend { display: grid; gap: 10px; min-width: 0; color: var(--text-primary); }
+.trend-question { margin: 0; font-size: .75rem; font-weight: 600; letter-spacing: .04em; color: var(--text-secondary); }
+.trend-summary { margin: 0; font-size: .9375rem; line-height: 1.6; overflow-wrap: anywhere; }
+
+.trend-figure { margin: 0; display: grid; gap: 6px; min-width: 0; }
+.trend-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; row-gap: 2px; min-width: 0; }
+.trend-y { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; font: 400 .75rem/1.2 var(--font-mono, monospace); font-variant-numeric: tabular-nums; color: var(--text-metadata); text-align: right; }
+.trend-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.trend-x { grid-column: 2; display: flex; justify-content: space-between; gap: 8px; font-size: .75rem; line-height: 1.4; color: var(--text-metadata); }
+.trend-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: .75rem; line-height: 1.5; color: var(--text-secondary); }
+.trend-legend li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.trend-key { flex: none; width: 28px; height: 12px; overflow: visible; }
+.trend-notes { margin: 0; font-size: .75rem; line-height: 1.5; color: var(--text-metadata); overflow-wrap: anywhere; }
+
+/* series: one ink and one fill per category of landometer-series-10-v8, a dash per category as the second cue */
+.trend-s1 { --trend-ink: var(--series-1-ink); --trend-fill: var(--series-1-fill); }
+.trend-s2 { --trend-ink: var(--series-2-ink); --trend-fill: var(--series-2-fill); }
+.trend-s3 { --trend-ink: var(--series-3-ink); --trend-fill: var(--series-3-fill); }
+.trend-s4 { --trend-ink: var(--series-4-ink); --trend-fill: var(--series-4-fill); }
+.trend-s5 { --trend-ink: var(--series-5-ink); --trend-fill: var(--series-5-fill); }
+.trend-s6 { --trend-ink: var(--series-6-ink); --trend-fill: var(--series-6-fill); }
+.trend-s7 { --trend-ink: var(--series-7-ink); --trend-fill: var(--series-7-fill); }
+.trend-s8 { --trend-ink: var(--series-8-ink); --trend-fill: var(--series-8-fill); }
+.trend-s9 { --trend-ink: var(--series-9-ink); --trend-fill: var(--series-9-fill); }
+.trend-s10 { --trend-ink: var(--series-10-ink); --trend-fill: var(--series-10-fill); }
+.trend-line { fill: none; stroke: var(--trend-ink, var(--text-primary)); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.trend-s2 .trend-line, .trend-s6 .trend-line { stroke-dasharray: 7 4; }
+.trend-s3 .trend-line, .trend-s7 .trend-line, .trend-s9 .trend-line { stroke-dasharray: 2 3; }
+.trend-s4 .trend-line, .trend-s10 .trend-line { stroke-dasharray: 9 3 2 3; }
+.trend-marker { fill: var(--trend-ink, var(--text-primary)); stroke: var(--surface-card); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.trend-bar { fill: var(--trend-fill); stroke: var(--trend-ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.trend-bar-prelim { stroke-dasharray: 3 2; }
+.trend-net .trend-line { stroke: var(--text-primary); stroke-width: 1.5; stroke-dasharray: none; }
+.trend-net .trend-marker { fill: var(--text-primary); }
+.trend-prior { stroke: var(--text-primary); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.trend-lane { stroke: var(--border-hairline); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.trend-axis { stroke: var(--border-default); stroke-width: 1; vector-effect: non-scaling-stroke; }
+
+/* context behind the marks: preliminary periods, a change of definition, the period on view */
+.trend-prelim { fill: var(--surface-alt); }
+.trend-break { stroke: var(--border-emphasis); stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.trend-t { stroke: var(--text-secondary); stroke-width: 1; vector-effect: non-scaling-stroke; }
+
+/* EVID-05: a measured zero is an outline on the baseline; missing is never a 0 bar */
+.trend-zero { fill: none; stroke: var(--data-zero-outline); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.trend-missing { stroke: var(--border-emphasis); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.trend-hatch-ground { fill: var(--data-no-data); }
+.trend-hatch { stroke: var(--border-emphasis); stroke-width: 1.5; }
+.trend-missing[data-state="out_of_scope"] { fill: none; stroke: none; }
+.trend-missing[data-state="suppressed"] { fill: var(--surface-soft); stroke-dasharray: 3 2; }
+.trend-missing[data-state="not_yet"] { fill: var(--state-pending-surface); stroke: var(--state-pending-content); stroke-dasharray: 1 2; }
+
+/* the badge: an arrow, a signed figure, a word and its counts in one neutral style — no state is coloured good or bad */
+.trend-badge { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; padding: 8px 12px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--surface-alt); }
+.trend-arrow { font-size: .875rem; line-height: 1; }
+.trend-change { font: 600 1rem/1.2 var(--font-mono, monospace); font-variant-numeric: tabular-nums; }
+.trend-word { font-weight: 600; }
+.trend-counts { font-size: .8125rem; color: var(--text-secondary); }
+
+.trend-source { margin: 0; font-size: .75rem; line-height: 1.5; color: var(--text-metadata); overflow-wrap: anywhere; }
+
+.trend-table-fold { min-width: 0; }
+.trend-table-fold > summary { display: flex; align-items: center; min-height: 44px; width: fit-content; cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.trend-table-fold > summary:focus-visible { outline: 2px solid var(--interaction-focus-ring); outline-offset: 2px; border-radius: 6px; }
+.trend-table { width: 100%; min-width: 0; border-collapse: collapse; font-size: .8125rem; }
+.trend-table caption { padding-bottom: 4px; text-align: left; font-size: .75rem; color: var(--text-metadata); }
+.trend-table th, .trend-table td { padding: 6px 8px; border-bottom: 1px solid var(--border-hairline); text-align: right; overflow-wrap: anywhere; }
+.trend-table thead th { font-weight: 600; color: var(--text-secondary); }
+.trend-table th[scope="row"], .trend-table thead th:first-child { text-align: left; font-weight: 400; }
+.trend-table td { font-family: var(--font-mono, monospace); font-variant-numeric: tabular-nums; }
+.trend-table td:not([data-state="measured"]):not([data-state="measured_zero"]) { font-family: inherit; color: var(--text-metadata); }
+.trend-prelim-mark { font-size: .75rem; color: var(--text-metadata); }
+
+.trend-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.trend-chip { min-width: 44px; min-height: 44px; padding: 0 24px; border: 2px solid var(--border-default); border-radius: 999px; background: var(--surface-card); color: var(--text-primary); font: inherit; font-size: .8125rem; white-space: nowrap; cursor: pointer; }
+.trend-chip[aria-pressed="true"] { border-color: var(--text-primary); background: var(--text-primary); color: var(--surface-card); }
+.trend-chip:focus-visible { outline: 2px solid var(--interaction-focus-ring); outline-offset: 2px; }

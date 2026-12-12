@@ -1,7 +1,7 @@
 /**
  * citymeter-shell — the shared code of the CityMETER demos (js/shell/): navigation (0.1.0), the map modules (0.2.0),
  * the header (0.3.0), the subdistrict, local-unit and locale levels (0.4.0, 0.4.1), a zone a dataset defines itself
- * (0.4.2), networks (0.4.3), the page language (0.5.0, words in context 0.5.1, cut titles 0.5.2, Pharmacy and Restaurants in English 0.5.3) and a demo kept inside another repository (0.5.4: Industrial Estate). This file is the same in every repository that carries the shell: the files must match
+ * (0.4.2), networks (0.4.3), the page language (0.5.0, words in context 0.5.1, cut titles 0.5.2, Pharmacy and Restaurants in English 0.5.3), a demo kept inside another repository (0.5.4: Industrial Estate) and time (0.7.0: the period on view `t` in the address, the trend panel js/shell/trend.js with trend.css). This file is the same in every repository that carries the shell: the files must match
  * js/shell/manifest.json byte for byte (and so must the files it lists under `shared`), and the navigation modules
  * must keep the contract of demo-platform-review §5.2–5.3 (address grammar, history, breadcrumb, tab title). The map
  * modules keep their own tests in each repository (tests/camera.test.js, tests/terrain.test.js …); the launch card
@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync, readdirSync} from 'node:fs';
 import {parseAt, formatAt, clampAt, districtOf, productionHref} from '../js/shell/area-path.js';
-import {splitRef, joinRef, serialize, createCodec, createNavigator, LEVEL_KEYS} from '../js/shell/url.js';
+import {splitRef, joinRef, serialize, createCodec, createNavigator, LEVEL_KEYS, SHARED_KEYS, parseTime, formatTime} from '../js/shell/url.js';
 import {buildBreadcrumb, renderBreadcrumb, breadcrumbText, deepestHref} from '../js/shell/breadcrumb.js';
 import {pageTitle, TITLE_MAX} from '../js/shell/title.js';
 import {terrainChips} from '../js/shell/terrain.js';
@@ -20,6 +20,8 @@ import {DEMOS, GROUPS, demoUrl, demoPath, hubUrl} from '../js/shell/datasets.js'
 import {demoHref, currentDemo, pickerList, placeLevel, hubHref, languageLink, updateLanguageLink, PHONE_QUERY} from '../js/shell/header.js';
 import {NAV_ICON_CONTRACT, CONTROL_GLYPHS, CONTROL_ICON_CONTRACT, keepScore, planToolbar, PHONE_QUERY as TOOLBAR_PHONE_QUERY} from '../js/shell/navigation.js';
 import {pageLanguage, languageHref, translate, translateIn, registerDictionary, registerNames, keepThai, englishDate, cutName, LANG} from '../js/shell/i18n.js';
+import {direction, directionLabel, countsText, reasonText, summaryText, badgeHtml, chipsOf, chipsHtml, tableHtml, chartHtml, panelHtml, sourceHtml, seriesOf,
+  windowOf, cellText, pctText, compactText, periodLabel, dateLabel, shiftPeriod, TREND_SCHEMA} from '../js/shell/trend.js';
 
 const SHELL = new URL('../js/shell/', import.meta.url);
 const sha256 = buf => createHash('sha256').update(buf).digest('hex');
@@ -728,5 +730,280 @@ test('controls and type: 44 px targets and a caption floor at every width, a pho
   assert.ok(phone.includes('.map-toolbar[data-fit] { flex-wrap: nowrap; }') && !phone.includes('overflow-x: auto'), 'one row that never scrolls');
   // Caption (0.75rem) is the smallest text; a control shows label size (0.8125rem); 0 hides the words of a symbol-only control.
   for (const m of block.matchAll(/font-size: ([^;]+);/g)) assert.ok(['0', '.75rem', '.8125rem'].includes(m[1].trim()), `font-size ${m[1]}`);
+  assert.ok(!/border-left|border-inline-start/.test(css), 'no coloured side rail (LDS LAYOUT-01)');
+});
+
+// ---- time (0.7.0): the period on view in the address, and the trend panel -------------------------------------------
+
+test('t is the period on view: yyyy or yyyy-mm in the Christian era, after m, never a level; an invalid t is dropped', () => {
+  assert.deepEqual([...SHARED_KEYS], ['d', 'at', 'e', 'n', 'part', 'm', 't', 'focus', 'cmp', 'view', 'v3d', 'cam', 'camx', 'lang']);
+  assert.deepEqual([...LEVEL_KEYS], ['d', 'at', 'e', 'n'], 't replaces the history entry, like m');
+  assert.deepEqual(parseTime('2026'), {year: 2026, month: 0});
+  assert.deepEqual(parseTime('2026-10'), {year: 2026, month: 10});
+  for (const bad of ['2569', '2569-10', '2026-13', '2026-00', '2026-1', '26-10', '2026/10', 'latest', '', null, undefined, 2026]) assert.equal(parseTime(bad), null, String(bad));
+  assert.equal(formatTime({year: 2026, month: 3}), '2026-03');
+  assert.equal(formatTime({year: 2026, month: 0}), '2026');
+  const p = new URLSearchParams([['view3d', '0'], ['t', '2026-10'], ['m', 'count'], ['at', 'BKK'], ['d', 'hotel'], ['f.group', 'resort']]);
+  assert.equal(serialize(p), 'd=hotel&at=BKK&m=count&t=2026-10&f.group=resort&view3d=0');
+  const c = codec();
+  const read = c.decode('d=hotel&at=BKK/D/1039&m=count&t=2026-10');
+  assert.equal(read.own.get('t'), '2026-10');
+  assert.equal(read.own.get('metric'), 'count', 't never takes the place of m');
+  assert.equal(serialize(c.encode(read.own)), 'd=hotel&at=BKK/D/1039&m=count&t=2026-10');
+  for (const bad of ['2569-10', 'x', '2026-13']) {
+    const r = c.decode(`d=hotel&at=BKK&t=${bad}`);
+    assert.equal(r.own.get('t'), null, bad);
+    assert.equal(r.legacy, false);
+    assert.equal(serialize(c.encode(r.own)), 'd=hotel&at=BKK', `${bad} leaves the address without a t`);
+  }
+  const own = new URLSearchParams([['province', 'BKK'], ['t', '2569']]);
+  assert.equal(serialize(c.encode(own)), 'd=hotel&at=BKK', 'a Buddhist-era year never reaches the address');
+  // every address without t reads and writes as before (the codec tests above are unchanged)
+  assert.equal(serialize(c.encode(c.decode('?province=BKK&area=1039&hotel=HT-1&metric=count&view3d=0').own)), 'd=hotel&at=BKK/D/1039&e=hotel:HT-1&m=count&f.province=BKK&v3d=0');
+});
+
+test('t moves with the browser: replace, not push; the first commit keeps a valid t and drops an invalid one', () => {
+  const w = fakeWindow('?d=hotel&at=BKK&t=2025');
+  const nav = createNavigator(codec(), {win: w.win});
+  const own = nav.read();
+  assert.equal(own.get('t'), '2025');
+  nav.commit(own);
+  own.set('t', '2026-10');
+  assert.equal(nav.commit(own), false, 'a new period replaces the entry');
+  assert.equal(w.win.location.search, '?d=hotel&at=BKK&t=2026-10');
+  const bad = fakeWindow('?d=hotel&at=BKK&t=2569');
+  const nav2 = createNavigator(codec(), {win: bad.win});
+  nav2.commit(nav2.read());
+  assert.equal(bad.win.location.search, '?d=hotel&at=BKK');
+});
+
+/* The plan's worked examples (time-series plan §4.4), recomputed from their sources:
+   students of OBEC schools (typeId 111) located in the area, CityMETER production school/info/lv0 and school/info/lv1
+   of Khon Kaen, read 2026-12-12 11:58–11:59 +07:00 (SHA-256 840a6bd8… and 1040b868…), 2016–2026;
+   visitors to Bangkok, Ministry of Tourism and Sports through the Administrative Area demo (data/provinces-data.json
+   provinces.BKK.monthly.visitors, 2024-11 – 2026-10, preliminary from 2026-04). */
+const OBEC = {
+  TH: [6799240, 6801870, 6742683, 6619409, 6570579, 6583860, 6598439, 6522713, 6411154, 6302381, 6165852],
+  KKN: [182401, 182137, 179807, 174972, 173622, 174031, 173617, 169712, 165240, 160681, 156577],
+  'KKN/D/4001': [38529, 38851, 38571, 37732, 37746, 38582, 38389, 37893, 37695, 37843, 38136],
+  'KKN/D/4018': [5163, 5053, 4993, 4953, 4882, 4646, 4487, 4348, 4148, 3951, 3804],
+};
+const BKK_VISITORS = [4990842, 5705200, 4788549, 4660225, 4645416, 4300436, 4406680, 4177945, 4596034, 4731637, 4574251, 5256980,
+  5101509, 5700977, 4804054, 4979158, 5003513, 4294250, 4536642, 4246420, 4625344, 4658711, 4266238, 5070255];
+const NAMES = {'KKN/D/4018': ['อ.ชนบท', 'Chonnabot'], 'KKN/D/4001': ['อ.เมืองขอนแก่น', 'Mueang Khon Kaen'], KKN: ['จ.ขอนแก่น', 'Khon Kaen'],
+  TH: ['ทั้งประเทศ', 'Thailand'], BKK: ['กรุงเทพมหานคร', 'Bangkok'], UTI: ['จ.อุทัยธานี', 'Uthai Thani']};
+const nameOf = (at, lang) => NAMES[at]?.[lang === 'en' ? 1 : 0] ?? at;
+const stateOf = v => (v === null ? 'no_data' : v === 0 ? 'measured_zero' : 'measured');
+const trendDoc = over => ({
+  schema: TREND_SCHEMA,
+  measure: {id: 'students-obec', th: 'นักเรียน สพฐ.', en: 'OBEC students', unit: 'คน', unitEn: 'students', denominator: null, kind: 'S1', additive: true},
+  source: {name: 'CityMETER production · school', endpoint: 'school/info/lv1', retrievedAt: '2026-12-12T11:59+07:00', sha256: '1040b8683abbda2ef409e1450cc0db8bd5e2fe6efbc8031d1fc316b96c81113b'},
+  time: {mode: 'YEAR', grain: 'year', start: '2016', end: '2026', preliminaryFrom: null, calendar: 'gregorian'},
+  boundary: {level: 'D', version: 'CityMETER production base'},
+  segments: [{id: 'obec', from: '2016', to: '2026', definition: 'นักเรียนในโรงเรียนสังกัด สพฐ.'}],
+  areas: Object.fromEntries(Object.entries(OBEC).map(([at, values]) => [at, values.map((v, i) => [String(2016 + i), v, stateOf(v)])])),
+  parents: {'KKN/D/4018': 'KKN', 'KKN/D/4001': 'KKN', KKN: 'TH'},
+  display: {chart: 'line', transform: 'index', scale: 'landometer-series-10-v8', question: 'นักเรียนในอำเภอเปลี่ยนไปอย่างไรเทียบกับจังหวัดและประเทศ', questionEn: 'How have students changed against the province and the country', table: true},
+  direction: {rule: 'yearly-first-last', flatPct: 2, consistency: [80, 60]},
+  ...over,
+});
+const visitorsDoc = (values = BKK_VISITORS, over = {}) => ({
+  ...trendDoc(),
+  measure: {id: 'visitors', th: 'ผู้เยี่ยมเยือน', en: 'Visitors', unit: 'คน-ครั้ง', unitEn: 'visits', denominator: null, kind: 'S1', additive: true},
+  source: {name: 'กระทรวงการท่องเที่ยวและกีฬา', file: 'data/provinces-data.json', retrievedAt: '2026-12-12T11:52+07:00', sha256: '36f52a96186b8524ab7d2c9a3aed12ef09b36531fe5353ba323ea2beda2b306d'},
+  time: {mode: 'MONTH', grain: 'month', start: '2024-11', end: '2026-11', preliminaryFrom: '2026-04', calendar: 'gregorian'},
+  boundary: {level: 'province', version: 'CityMETER production base · 77 จังหวัด'},
+  segments: [],
+  areas: {BKK: [...values.map((v, i) => [shiftPeriod('2024-11', i), v, stateOf(v)]), ['2026-11', null, 'not_yet']]},
+  parents: {},
+  display: {chart: 'line', transform: 'none', scale: 'landometer-series-10-v8', question: 'ผู้เยี่ยมเยือนกรุงเทพฯ ใน 12 เดือนล่าสุดเพิ่มหรือลดจาก 12 เดือนก่อนหน้า', table: true},
+  direction: {rule: 'monthly-12v12', flatPct: 2, minMeasured: 22, consistency: [80, 60]},
+  ...over,
+});
+
+test('trend: the four yearly worked examples read as the plan says (latest year against the first of the window)', () => {
+  const doc = trendDoc();
+  const expect = {
+    'KKN/D/4018': [5163, 3804, '−26.3%', 'ลดลง 10 ใน 10 ปี', 'ลดลง · ต่อเนื่อง'],
+    'KKN/D/4001': [38529, 38136, '−1.0%', 'ลดลง 5 · เพิ่ม 5', 'ทรงตัว'],
+    KKN: [182401, 156577, '−14.2%', 'ลดลง 9 ใน 10 ปี', 'ลดลง · ต่อเนื่อง'],
+    TH: [6799240, 6165852, '−9.3%', 'ลดลง 7 ใน 10 ปี', 'ลดลง · เป็นส่วนใหญ่'],
+  };
+  for (const [at, [from, to, pct, counts, label]] of Object.entries(expect)) {
+    const d = direction(doc, at, {chip: '10y'});
+    assert.deepEqual([d.base.value, d.latest.value, pctText(d.pct), countsText(d), directionLabel(d)], [from, to, pct, counts, label], at);
+    assert.deepEqual(direction(doc, at), d, `${at}: ทั้งหมด is the same ten years here`);
+  }
+  assert.equal(directionLabel(direction(doc, 'TH'), 'en'), 'Down · mostly');
+  assert.equal(countsText(direction(doc, 'KKN/D/4001'), 'en'), 'down 5 · up 5');
+  // a shorter window reads its own first year
+  const five = direction(doc, 'KKN/D/4018', {chip: '5y'});
+  assert.deepEqual([five.base.start, five.latest.end, five.steps.total, pctText(five.pct)], ['2021', '2026', 5, '−18.1%']);
+});
+
+test('trend: the sentence reads measured → the parent over the same years → the reading, พ.ศ. in Thai and ค.ศ. in English', () => {
+  const doc = trendDoc();
+  assert.equal(summaryText(doc, 'KKN/D/4018', {chip: '10y', nameOf}),
+    'อ.ชนบท · นักเรียน สพฐ.: 3,804 คนในปี 2569 จาก 5,163 คนในปี 2559 (−26.3%) · จ.ขอนแก่นช่วงเดียวกัน −14.2% · ลดลง · ต่อเนื่อง: ลดลง 10 ใน 10 ปี');
+  assert.equal(summaryText(doc, 'KKN/D/4001', {nameOf}),
+    'อ.เมืองขอนแก่น · นักเรียน สพฐ.: 38,136 คนในปี 2569 จาก 38,529 คนในปี 2559 (−1.0%) · จ.ขอนแก่นช่วงเดียวกัน −14.2% · ทรงตัว (เกณฑ์ ±2%): ลดลง 5 · เพิ่ม 5');
+  assert.equal(summaryText(doc, 'TH', {nameOf, lang: 'en'}),
+    'Thailand · OBEC students: 6.17 million students in 2026, from 6.80 million in 2016 (−9.3%) · Down · mostly: down in 7 of 10 years');
+  assert.equal(summaryText(doc, 'KKN', {nameOf, chip: '5y'}),
+    'จ.ขอนแก่น · นักเรียน สพฐ.: 156,577 คนในปี 2569 จาก 174,031 คนในปี 2564 (−10.0%) · ทั้งประเทศช่วงเดียวกัน −6.3% · ลดลง · ต่อเนื่อง: ลดลง 5 ใน 5 ปี');
+});
+
+test('trend: the monthly worked example — Bangkok visitors are ทรงตัว, 7 of 12 months above a year earlier, 7 preliminary', () => {
+  const doc = visitorsDoc();
+  const d = direction(doc, 'BKK');
+  assert.deepEqual([d.latest.value, d.base.value, pctText(d.pct), d.state, d.steps.up, d.steps.total, d.prelim, d.pairs], [57287071, 56834195, '+0.8%', 'flat', 7, 12, 7, 12]);
+  assert.deepEqual(direction(doc, 'BKK', {chip: '1y'}), d, 'a monthly reading is always the latest 12 months against the 12 before');
+  assert.equal(countsText(d), 'สูงกว่าเดือนเดียวกันของปีก่อน 7 ใน 12 เดือน');
+  assert.equal(summaryText(doc, 'BKK', {nameOf}),
+    'กรุงเทพมหานคร · ผู้เยี่ยมเยือน: 12 เดือนล่าสุด (พ.ย. 2568 – ต.ค. 2569) 57.29 ล้าน คน-ครั้ง จาก 56.83 ล้าน ใน 12 เดือนก่อน (+0.8%) · ทรงตัว (เกณฑ์ ±2%): สูงกว่าเดือนเดียวกันของปีก่อน 7 ใน 12 เดือน · มีตัวเลขเบื้องต้น 7 เดือน');
+  assert.equal(summaryText(doc, 'BKK', {nameOf, lang: 'en'}),
+    'Bangkok · Visitors: latest 12 months (Nov 2025 – Oct 2026) 57.29 million visits, from 56.83 million in the 12 months before (+0.8%) · Flat (within ±2%): above the same month a year earlier in 7 of 12 months · 7 preliminary months');
+});
+
+test('trend: a monthly reading needs 22 of 24 measured months and compares a month only with a measured same month', () => {
+  const two = [...BKK_VISITORS];
+  two[0] = null; two[13] = null; // Nov 2024 (the earlier year) and Dec 2025 (the latest year): two different months
+  const d = direction(visitorsDoc(two), 'BKK');
+  assert.equal(d.pairs, 10);
+  assert.equal(d.latest.value, BKK_VISITORS.slice(12).reduce((s, v, k) => (k === 0 || k === 1 ? s : s + v), 0));
+  assert.match(summaryText(visitorsDoc(two), 'BKK', {nameOf}), / · เทียบ 10 เดือนที่มีค่าทั้งสองปี$/);
+  const three = [...two];
+  three[5] = null;
+  const r = direction(visitorsDoc(three), 'BKK');
+  assert.deepEqual([r.state, r.reason, r.measured], ['insufficient', 'few', 21]);
+  assert.equal(reasonText(r), 'มีค่าที่วัดได้ 21 จาก 24 เดือน ต้องการอย่างน้อย 22');
+  assert.equal(badgeHtml(r), '<p class="trend-badge" data-trend="insufficient"><span class="trend-word">ข้อมูลยังไม่พอ</span><span class="trend-counts">มีค่าที่วัดได้ 21 จาก 24 เดือน ต้องการอย่างน้อย 22</span></p>');
+  assert.match(summaryText(visitorsDoc(three), 'BKK', {nameOf}), /^กรุงเทพมหานคร · ผู้เยี่ยมเยือน: ล่าสุด 5\.07 ล้าน คน-ครั้ง \(ต\.ค\. 2569 เบื้องต้น\) · ข้อมูลยังไม่พอ: /);
+});
+
+test('trend: EVID-05 — a missing year stops a yearly reading, is never drawn or tabled as 0, and a measured zero stays 0', () => {
+  const doc = trendDoc();
+  doc.areas['KKN/D/4018'][4] = ['2020', null, 'no_data'];
+  const d = direction(doc, 'KKN/D/4018', {chip: '10y'});
+  assert.deepEqual([d.state, d.reason, d.missing], ['insufficient', 'gap', ['2020']]);
+  assert.equal(reasonText(d), 'ไม่มีค่าที่วัดได้ใน 2563');
+  assert.equal(direction(doc, 'KKN/D/4018', {chip: '5y'}).state, 'down', 'a window after the gap still reads');
+  const table = tableHtml(doc, 'KKN/D/4018', {nameOf, compare: []});
+  assert.match(table, /<td data-state="no_data">ไม่มีข้อมูล<\/td>/);
+  assert.doesNotMatch(table, />0<\/td>/);
+  const svg = chartHtml(doc, 'KKN/D/4018', {nameOf, compare: []}).match(/<svg class="trend-svg"[\s\S]*?<\/svg>/)[0];
+  assert.equal(svg.match(/class="trend-line"/g).length, 2, 'two lines, never one across the missing year');
+  doc.areas['KKN/D/4018'][4] = ['2020', 0, 'measured_zero'];
+  assert.match(tableHtml(doc, 'KKN/D/4018', {nameOf, compare: []}), /<td data-state="measured_zero">0<\/td>/);
+  for (const [state, th, en] of [['no_data', 'ไม่มีข้อมูล', 'No data'], ['out_of_scope', 'นอกขอบเขตข้อมูล', 'Out of scope'], ['suppressed', 'ปิดค่า', 'Suppressed'], ['not_yet', 'ยังไม่ถึงรอบข้อมูล', 'Not yet available']]) {
+    assert.deepEqual([cellText({state, value: null}, 'th'), cellText({state, value: null}, 'en')], [th, en], state);
+  }
+  assert.equal(cellText(undefined), 'ไม่มีข้อมูล', 'a period without a row is no data, not 0');
+});
+
+test('trend: nothing is drawn after the last measured period; the table still says what is not yet in', () => {
+  const doc = visitorsDoc();
+  assert.equal(windowOf(doc, 'BKK').end, '2026-10');
+  const chart = chartHtml(doc, 'BKK', {nameOf});
+  assert.match(chart, /<div class="trend-x" aria-hidden="true"><span>พ\.ย\. 2567<\/span><span>ต\.ค\. 2569<\/span><\/div>/);
+  assert.match(chart, /class="trend-prelim"/);
+  assert.match(chart, /แถบจาง: ตัวเลขเบื้องต้นตั้งแต่ เม\.ย\. 2569/);
+  const table = tableHtml(doc, 'BKK', {nameOf});
+  assert.match(table, /<tr><th scope="row">พ\.ย\. 2569<\/th><td data-state="not_yet">ยังไม่ถึงรอบข้อมูล<\/td><\/tr>/);
+  assert.match(table, /<th scope="row">ต\.ค\. 2569 <span class="trend-prelim-mark">เบื้องต้น<\/span><\/th><td data-state="measured">5,070,255<\/td>/);
+});
+
+test('trend: one line per definition — chips stay inside the latest one, ทั้งหมด draws each with a break', () => {
+  // synthetic values: a definition change in 2022 that adds schools of other kinds
+  const doc = trendDoc({
+    segments: [{id: 'obec', from: '2016', to: '2021', definition: 'สพฐ. เท่านั้น'}, {id: 'all', from: '2022', to: '2026', definition: 'ทุกสังกัด'}],
+    areas: {KKN: [100, 98, 97, 95, 94, 93, 160, 158, 157, 155, 150].map((v, i) => [String(2016 + i), v, 'measured'])}, parents: {},
+  });
+  assert.deepEqual(chipsOf(doc, 'KKN'), ['1y', 'all']);
+  const d = direction(doc, 'KKN');
+  assert.deepEqual([d.base.start, d.latest.end, d.steps.total, directionLabel(d)], ['2022', '2026', 4, 'ลดลง · ต่อเนื่อง']);
+  assert.deepEqual([direction(doc, 'KKN', {span: {start: '2020', end: '2026'}}).reason], ['break']);
+  const chart = chartHtml(doc, 'KKN', {nameOf});
+  assert.equal(chart.match(/<svg class="trend-svg"[\s\S]*?<\/svg>/)[0].match(/class="trend-line"/g).length, 2);
+  assert.equal(chart.match(/class="trend-break"/g).length, 1);
+  assert.match(chart, /เส้นประแนวตั้ง: นิยามเปลี่ยนตั้งแต่ 2565 \(ทุกสังกัด\) จึงไม่ต่อเส้น/);
+  assert.equal(chipsHtml(doc, 'KKN', {chip: 'all'}), '<div class="trend-chips" role="group" aria-label="ช่วงเวลา"><button type="button" class="trend-chip" data-trend-chip="1y" aria-pressed="false">1 ปี</button><button type="button" class="trend-chip" data-trend-chip="all" aria-pressed="true">ทั้งหมด</button></div>');
+});
+
+test('trend: S3 parts stack above and below the line, the net needs every part, a month without a row is no data', () => {
+  const doc = visitorsDoc(undefined, {
+    measure: {id: 'factory-flows', th: 'โรงงานเริ่มและเลิก', en: 'Factories started and closed', unit: 'แห่ง', unitEn: 'factories', denominator: null, kind: 'S3', additive: true,
+      parts: [{id: 'start', th: 'เริ่ม', en: 'Started', sign: 1}, {id: 'cancel', th: 'เลิก', en: 'Closed', sign: -1}]},
+    time: {mode: 'MONTH', grain: 'month', start: '2024-01', end: '2024-04', preliminaryFrom: null, calendar: 'gregorian'},
+    areas: {UTI: [['2024-01', 5, 'measured', 'start'], ['2024-01', 2, 'measured', 'cancel'], ['2024-02', 3, 'measured', 'start'], ['2024-02', null, 'no_data', 'cancel'],
+      ['2024-03', 0, 'measured_zero', 'start'], ['2024-03', 0, 'measured_zero', 'cancel'], ['2024-04', 4, 'measured', 'start'], ['2024-04', 1, 'measured', 'cancel']]},
+    display: {chart: 'inout', transform: 'none', table: true},
+  });
+  assert.deepEqual(seriesOf(doc, 'UTI').map(p => [p.period, p.value, p.state]), [['2024-01', 3, 'measured'], ['2024-02', null, 'no_data'], ['2024-03', 0, 'measured_zero'], ['2024-04', 3, 'measured']]);
+  assert.deepEqual([direction(doc, 'UTI').reason, direction(doc, 'UTI').measured], ['few', 3]);
+  const chart = chartHtml(doc, 'UTI', {nameOf});
+  assert.match(chart, /data-chart="inout"/);
+  assert.match(chart, /class="trend-missing" data-state="no_data"/);
+  assert.match(chart, /เลิก \(ใต้เส้น\)/);
+  assert.match(summaryText(doc, 'UTI', {nameOf}), /^จ\.อุทัยธานี · โรงงานเริ่มและเลิก \(สุทธิ\): ล่าสุด 3 แห่ง \(เม\.ย\. 2567\) · ข้อมูลยังไม่พอ: /);
+  assert.match(summaryText(doc, 'UTI', {nameOf, part: 'start'}), /^จ\.อุทัยธานี · โรงงานเริ่มและเลิก: ล่าสุด 4 แห่ง/);
+  assert.match(tableHtml(doc, 'UTI', {nameOf}), /<th scope="col">เริ่ม<\/th><th scope="col">เลิก<\/th><th scope="col">สุทธิ<\/th>/);
+});
+
+test('trend: every chart kind draws marks only (no text, no colour value) with a role, a label and HTML labels around it', () => {
+  for (const kind of ['line', 'bars', 'season', 'events']) {
+    const doc = visitorsDoc();
+    doc.display.chart = kind;
+    const html = chartHtml(doc, 'BKK', {nameOf});
+    assert.match(html, new RegExp(`<figure class="trend-figure" data-chart="${kind}">`), kind);
+    const svg = html.match(/<svg class="trend-svg"[\s\S]*?<\/svg>/)[0];
+    assert.doesNotMatch(svg, /<text|font-size|#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|opacity/i, kind);
+    assert.match(svg, /role="img" aria-label="กรุงเทพมหานคร · ผู้เยี่ยมเยือน: /, kind);
+  }
+  const season = visitorsDoc();
+  season.display.chart = 'season';
+  assert.equal(chipsHtml(season, 'BKK'), '', 'a season chart is always the latest 12 months: no chips');
+});
+
+test('trend: the badge is an arrow, a signed figure, a word and its counts in one neutral style', () => {
+  const doc = trendDoc();
+  assert.equal(badgeHtml(direction(doc, 'KKN/D/4018')), '<p class="trend-badge" data-trend="down"><span class="trend-arrow" aria-hidden="true">▼</span><span class="trend-change data-number">−26.3%</span><span class="trend-word">ลดลง · ต่อเนื่อง</span><span class="trend-counts">ลดลง 10 ใน 10 ปี</span></p>');
+  assert.match(badgeHtml(direction(visitorsDoc(), 'BKK'), {lang: 'en'}), /<span class="trend-arrow" aria-hidden="true">◆<\/span><span class="trend-change data-number">\+0\.8%<\/span><span class="trend-word">Flat<\/span>/);
+});
+
+test('trend: the panel reads question → sentence → chart → badge → source → table → chips, and every chart has its table', () => {
+  for (const [doc, at] of [[trendDoc(), 'KKN/D/4018'], [visitorsDoc(), 'BKK']]) {
+    const html = panelHtml(doc, at, {nameOf});
+    const order = ['trend-question', 'trend-summary', 'trend-figure', 'trend-badge', 'trend-source', 'trend-table-fold', 'trend-chips'].map(c => html.indexOf(`class="${c}`));
+    assert.ok(order.every((v, i) => v > -1 && (i === 0 || v > order[i - 1])), `${at}: ${order}`);
+    assert.match(html, /<details class="trend-table-fold"><summary>ดูเป็นตาราง<\/summary><table class="trend-table">/);
+    assert.match(html, /^<section class="trend" data-schema="citymeter-trend\/1" data-measure="[a-z-]+" data-scale="landometer-series-10-v8">/);
+  }
+  assert.equal(sourceHtml(trendDoc()), '<p class="trend-source">นักเรียน สพฐ. · CityMETER production · school · 2559 – 2569 · อ่าน 12 ธ.ค. 2569 · CityMETER production base</p>');
+  assert.equal(sourceHtml(visitorsDoc(), {lang: 'en'}), '<p class="trend-source">Visitors · กระทรวงการท่องเที่ยวและกีฬา · Nov 2024 – Nov 2026, preliminary from Apr 2026 · read 12 Dec 2026 · CityMETER production base · 77 จังหวัด</p>');
+});
+
+test('trend: labels — พ.ศ. on Thai pages, ค.ศ. in English; numbers with a true minus sign', () => {
+  assert.deepEqual([periodLabel('2026'), periodLabel('2026', 'en'), periodLabel('2026-10'), periodLabel('2026-10', 'en')], ['2569', '2026', 'ต.ค. 2569', 'Oct 2026']);
+  assert.equal(dateLabel('2026-12-12T11:58+07:00'), '12 ธ.ค. 2569');
+  assert.deepEqual([shiftPeriod('2026-01', -1), shiftPeriod('2026-12', 1), shiftPeriod('2026', -10)], ['2025-12', '2027-01', '2016']);
+  assert.deepEqual([pctText(-26.34), pctText(0.04), pctText(2)], ['−26.3%', '0.0%', '+2.0%']);
+  assert.deepEqual([compactText(57287071), compactText(57287071, 'en'), compactText(-12345)], ['57.29 ล้าน', '57.29 million', '−12,345']);
+});
+
+test('trend.css and trend.js write no colour value, position nothing over the map, use only tokens every theme defines', () => {
+  const js = readFileSync(new URL('../js/shell/trend.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../trend.css', import.meta.url), 'utf8');
+  const theme = readFileSync(new URL('../assets/theme.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(js, /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![0-9a-zA-Z;])|rgba?\(|hsla?\(/);
+  assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|opacity|position\s*:|z-index|inset\s*:/);
+  for (const m of css.matchAll(/var\((--[a-z0-9-]+)\)/g)) {
+    if (m[1].startsWith('--trend-')) continue;
+    assert.match(theme, new RegExp(`${m[1]}\\s*:`), `${m[1]} is defined in assets/theme.css`);
+  }
+  for (const m of css.matchAll(/font-size: ([^;]+);/g)) assert.ok(['.75rem', '.8125rem', '.875rem', '.9375rem'].includes(m[1].trim()), `font-size ${m[1]} is caption or larger`);
+  for (const m of css.matchAll(/font: \d+ ([^/]+)\//g)) assert.ok(['.75rem', '1rem'].includes(m[1].trim()), `font ${m[1]}`);
+  assert.match(css, /\.trend-chip \{ min-width: 44px; min-height: 44px;/, 'a chip is a 44 px target (CTRL-01)');
+  assert.match(css, /\.trend-table-fold > summary \{[^}]*min-height: 44px;/);
   assert.ok(!/border-left|border-inline-start/.test(css), 'no coloured side rail (LDS LAYOUT-01)');
 });
