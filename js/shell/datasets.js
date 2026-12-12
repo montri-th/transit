@@ -30,7 +30,7 @@
  * `en: true` marks a demo whose pages declare English (0.5.0: Office; 0.5.1: Hotel, Hospital; 0.5.2: School, Government
  * Office, Factory; 0.5.3: Pharmacy, Restaurants; 0.5.4: Industrial Estate; 0.6.1: University; 0.6.2: Commercial
  * District; 0.6.3: Housing Estate; 0.6.4: Shopping Center; 0.6.6: Tourism; 0.6.7: Administrative Area; 0.6.8: Road;
- * 0.6.9: Optical Shops; 0.6.10: Tourist Destination, renamed from Tourism): from an English page
+ * 0.6.9: Optical Shops; 0.6.10: Tourist Destination, renamed from Tourism; 0.6.11: Company): from an English page
  * its link carries lang=en.
  * Names are the English names the demos show in their header (live 2026-11-08), except Shopping Center, whose header
  * reads ศูนย์การค้า (“Shopping centers” in English since its 0.7.0). Change this list only when the registry or a demo changes, in every
@@ -51,6 +51,7 @@ export const DEMOS = Object.freeze([
   {path: 'administrativearea', name: 'Administrative Area', group: 'Location', at: true, en: true},
   {path: 'camera', name: 'Camera Shops', group: 'Location', at: true},
   {path: 'commercialdistrict', name: 'Commercial District', group: 'Location', at: true, en: true},
+  {path: 'company', name: 'Company', group: 'Location', at: true, en: true},
   {path: 'factory', name: 'Factory', group: 'Location', at: true, en: true},
   {path: 'fitness', name: 'Fitness', group: 'Location', at: true},
   {path: 'grocery', name: 'Grocery', group: 'Location', at: true},
