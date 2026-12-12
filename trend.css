@@ -67,7 +67,7 @@
 
 .trend-source { margin: 0; font-size: .75rem; line-height: 1.5; color: var(--text-metadata); overflow-wrap: anywhere; }
 
-.trend-table-fold { min-width: 0; }
+.trend-table-fold { min-width: 0; overflow-x: auto; } /* 0.7.1: a district with its province and the country is four columns; at 320 px the table scrolls inside its fold */
 .trend-table-fold > summary { display: flex; align-items: center; min-height: 44px; width: fit-content; cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .trend-table-fold > summary:focus-visible { outline: 2px solid var(--interaction-focus-ring); outline-offset: 2px; border-radius: 6px; }
 .trend-table { width: 100%; min-width: 0; border-collapse: collapse; font-size: .8125rem; }

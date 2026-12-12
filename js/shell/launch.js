@@ -14,6 +14,14 @@
  * One automatic retry (shell 0.3.0): when a module fails to load or a server answers 5xx or not at all, the page
  * reloads once by itself. GitHub Pages answered 503 for some minutes after a deploy, and one failed module stops
  * the whole page (live 2026-11-08 on Hotel: js/model.js). A second failure within RETRY_WINDOW_MS shows the card.
+ * Data that is slow to arrive (shell 0.7.1, 2026-12-13, at the owner's request): right after a release a large data
+ * file could take tens of seconds to arrive, and the page showed its error card (2026-12-12 on Government Office,
+ * Optical Shops and University; a reload opened them). So the card waits 3 minutes for citymeter:ready (60 s before),
+ * and a page that has not started by then, or whose data file did not arrive — a timeout, the network or 5xx: the
+ * demo's citymeter:load-error carries phase 'data' and no 4xx status — reloads once by itself too. RETRY_WINDOW_MS is
+ * 10 minutes, so a page retries once at most however long each try waits; a 4xx, or a file that is not what the page
+ * expects (phase 'data-schema'), shows the card at once. Demos with large files also wait at least 90 s for each data
+ * file (DATA_WAIT_MS in their own js/app.js).
  * The mark lives in sessionStorage for this page and is cleared once the page is ready; without sessionStorage
  * there is no automatic retry, so the page never reloads in a loop.
  * Part of a result (shell 0.6.0): a demo that could not load one of its optional files says so with
@@ -57,7 +65,7 @@
   window.setTimeout(()=>{delete document.documentElement.dataset.i18n;},4000);
  }
  const RETRY_KEY='citymeter-launch-retry:'+window.location.pathname;
- const RETRY_WINDOW_MS=120000;
+ const RETRY_WINDOW_MS=600000,STARTUP_MS=180000;
  const publicTarget=new URL(PUBLIC_URL);
  publicTarget.search=window.location.search;
  publicTarget.hash=window.location.hash;
@@ -162,11 +170,12 @@
   }
   const detail=diagnostics();e.debug.hidden=!detail;e.diagnostics.textContent=detail;
  }
- // A failed module or a server that answered 5xx (or nothing) may pass in a moment; a 404 or a script error will not.
+ // A failed module, a server that answered 5xx (or nothing), data that did not arrive or a page that did not start in
+ // time may pass in a moment (0.7.1); a 404, a file of the wrong shape or a script error will not.
  function retryable(detail){
   if(!detail||typeof detail!=='object')return false;
   const status=detail.status==null||detail.status===''?NaN:Number(detail.status);
-  return detail.phase==='module-load'||status>=500||status===0;
+  return detail.phase==='module-load'||detail.phase==='startup-timeout'||status>=500||status===0||(detail.phase==='data'&&!(status>=400&&status<500));
  }
  function reloadOnce(){
   try{
@@ -206,7 +215,7 @@
    },800);
   }else if(phase==='loading'){
    slowTimer=window.setTimeout(()=>{if(phase==='loading'){phase='slow';render();}},15000);
-   failTimer=window.setTimeout(()=>fail({message:L('ยังเริ่มหน้าจอไม่สำเร็จ อาจมีไฟล์ข้อมูลหรือส่วนประกอบโหลดไม่ครบ ลองโหลดใหม่ หรือเปิดเว็บสาธารณะด้านล่าง','The page has not started; a data file or a component may not have loaded. Reload, or open the public site below.'),phase:'startup-timeout',diagnostic:warning||'No citymeter:ready event received within 60 seconds.'}),60000);
+   failTimer=window.setTimeout(()=>fail({message:L('ยังเริ่มหน้าจอไม่สำเร็จ อาจมีไฟล์ข้อมูลหรือส่วนประกอบโหลดไม่ครบ ลองโหลดใหม่ หรือเปิดเว็บสาธารณะด้านล่าง','The page has not started; a data file or a component may not have loaded. Reload, or open the public site below.'),phase:'startup-timeout',diagnostic:warning||'No citymeter:ready event received within 180 seconds.'}),STARTUP_MS);
   }
   return true;
  }
@@ -323,7 +332,7 @@
  window.addEventListener('citymeter:partial',event=>notePartial(event.detail));
  window.addEventListener('citymeter:map-trouble',event=>mapTrouble(event.detail));
  window.addEventListener('citymeter:map-ready',()=>mapFinished(true,true));
- window.addEventListener('citymeter:progress',event=>{if(isFile||phase==='ready')return;progress=text(event.detail?.message);window.clearTimeout(failTimer);failTimer=window.setTimeout(()=>fail({message:L('ยังเริ่มหน้าจอไม่สำเร็จ ลองโหลดใหม่ หรือเปิดเว็บสาธารณะด้านล่าง','The page has not started. Reload, or open the public site below.'),phase:'startup-timeout',diagnostic:'No citymeter:ready event received within 180 seconds of '+progress}),180000);render();});
+ window.addEventListener('citymeter:progress',event=>{if(isFile||phase==='ready')return;progress=text(event.detail?.message);window.clearTimeout(failTimer);failTimer=window.setTimeout(()=>fail({message:L('ยังเริ่มหน้าจอไม่สำเร็จ ลองโหลดใหม่ หรือเปิดเว็บสาธารณะด้านล่าง','The page has not started. Reload, or open the public site below.'),phase:'startup-timeout',diagnostic:'No citymeter:ready event received within 180 seconds of '+progress}),STARTUP_MS);render();});
  window.addEventListener('citymeter:load-error',event=>fail(event.detail));
  window.addEventListener('error',event=>{
   const target=event.target;
