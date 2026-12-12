@@ -250,10 +250,10 @@ test('header: the demo list is one entry per demo, grouped Land · Location · L
   // in 0.6.3; Tourism (research.TH.tourism_supply, Location by the owner's confirmation of 2026-11-27) in 0.6.6; Administrative
   // Area (research.TH.local-administrative-organizations, Location by the owner's answer of 2026-12-02) in 0.6.7; Road
   // (research.TH.road, Living, review status proposed, read 2026-12-04) in 0.6.8; Optical Shops (research.TH.optical,
-  // Location, read 2026-12-09) in 0.6.9.
+  // Location, read 2026-12-09) in 0.6.9; Tourism renamed Tourist Destination (touristdestination) in 0.6.10.
   const inGroup = group => DEMOS.filter(d => d.group === group).map(d => d.path);
   assert.deepEqual(inGroup('Land'), ['hotel', 'housingestate', 'industrialestate', 'office', 'shoppingcenter']);
-  assert.deepEqual(inGroup('Location'), ['administrativearea', 'camera', 'commercialdistrict', 'factory', 'fitness', 'grocery', 'luxurybrands', 'opticalshops', 'pharmacy', 'restaurant', 'tourism']);
+  assert.deepEqual(inGroup('Location'), ['administrativearea', 'camera', 'commercialdistrict', 'factory', 'fitness', 'grocery', 'luxurybrands', 'opticalshops', 'pharmacy', 'restaurant', 'touristdestination']);
   assert.deepEqual(inGroup('Living'), ['governmentoffice', 'hospital', 'road', 'school', 'transit', 'university']);
   // Industrial Estate lives inside the Factory repository (0.5.4): its GitHub Pages path is factory/industrialestate,
   // its path on the CityMETER Pages site industrialestate; the page is never taken for Factory.
@@ -451,8 +451,8 @@ test('header: the list ends with all demos on the showcase, in the page language
   assert.match(html, /<p class="dataset-hub"><a class="dataset-link" href="https:\/\/montri-th\.github\.io\/CityMETER\/demos\/\?at=BKK\/D\/1039">ดูเดโมทั้งหมด<\/a><\/p>$/);
   const office = DEMOS.find(d => d.path === 'office'), thai = DEMOS.find(d => !d.en);
   assert.equal(office.en, true, 'Office declares English (0.5.0)');
-  assert.deepEqual(DEMOS.filter(d => d.en).map(d => d.path).sort(), ['administrativearea', 'commercialdistrict', 'factory', 'governmentoffice', 'hospital', 'hotel', 'housingestate', 'industrialestate', 'office', 'opticalshops', 'pharmacy', 'restaurant', 'road', 'school', 'shoppingcenter', 'tourism', 'university'],
-    'Hotel and Hospital declare English (0.5.1); School, Government Office and Factory (0.5.2); Pharmacy and Restaurants (0.5.3); Industrial Estate (0.5.4); University (0.6.1); Commercial District (0.6.2); Housing Estate (0.6.3); Shopping Center (0.6.4); Tourism (0.6.6); Administrative Area (0.6.7); Road (0.6.8); Optical Shops (0.6.9)');
+  assert.deepEqual(DEMOS.filter(d => d.en).map(d => d.path).sort(), ['administrativearea', 'commercialdistrict', 'factory', 'governmentoffice', 'hospital', 'hotel', 'housingestate', 'industrialestate', 'office', 'opticalshops', 'pharmacy', 'restaurant', 'road', 'school', 'shoppingcenter', 'touristdestination', 'university'],
+    'Hotel and Hospital declare English (0.5.1); School, Government Office and Factory (0.5.2); Pharmacy and Restaurants (0.5.3); Industrial Estate (0.5.4); University (0.6.1); Commercial District (0.6.2); Housing Estate (0.6.3); Shopping Center (0.6.4); Tourism (0.6.6); Administrative Area (0.6.7); Road (0.6.8); Optical Shops (0.6.9); Tourist Destination, renamed from Tourism (0.6.10)');
   assert.equal(demoHref(office, '?at=BKK/D/1039&lang=en', 'en'), 'https://montri-th.github.io/office/?at=BKK/D/1039&lang=en');
   assert.equal(demoHref(thai, '?at=BKK/D/1039&lang=en', 'en'), `https://montri-th.github.io/${thai.path}/?at=BKK/D/1039`, 'a demo without English opens in Thai');
   assert.equal(demoHref(office, '', 'en'), 'https://montri-th.github.io/office/?lang=en');

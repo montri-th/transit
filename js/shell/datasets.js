@@ -19,7 +19,9 @@
  * (registry research.TH.road, group Living with review status proposed, read 2026-12-04; montri-th/road: public roads by
  * type, reported traffic volumes and who maintains them) joined in 0.6.8, 2026-12-04. Optical Shops (registry
  * research.TH.optical, group Location, read 2026-12-09; montri-th/opticalshops: optical shops across Thailand by brand,
- * venue and the central neighbourhood registry) joined in 0.6.9, 2026-12-09. Factory's demo address
+ * venue and the central neighbourhood registry) joined in 0.6.9, 2026-12-09. Tourism became Tourist Destination in
+ * 0.6.10, 2026-12-12 (owner: “ปรับ URL จาก tourism ไปเป็น touristdestination”; montri-th/touristdestination, formerly
+ * montri-th/tourism; the same registry row and production code `tourism`). Factory's demo address
  * was added to the registry on 2026-11-08. Industrial Estate (registry
  * research.TH.industrial_estates, group Land) lives inside the Factory repository: `pages` is its path on GitHub Pages
  * (montri-th.github.io/factory/industrialestate/), `path` its path on the CityMETER Pages site (0.5.4). `at: true` marks a demo on citymeter-shell: it opens
@@ -28,7 +30,7 @@
  * `en: true` marks a demo whose pages declare English (0.5.0: Office; 0.5.1: Hotel, Hospital; 0.5.2: School, Government
  * Office, Factory; 0.5.3: Pharmacy, Restaurants; 0.5.4: Industrial Estate; 0.6.1: University; 0.6.2: Commercial
  * District; 0.6.3: Housing Estate; 0.6.4: Shopping Center; 0.6.6: Tourism; 0.6.7: Administrative Area; 0.6.8: Road;
- * 0.6.9: Optical Shops): from an English page
+ * 0.6.9: Optical Shops; 0.6.10: Tourist Destination, renamed from Tourism): from an English page
  * its link carries lang=en.
  * Names are the English names the demos show in their header (live 2026-11-08), except Shopping Center, whose header
  * reads ศูนย์การค้า (“Shopping centers” in English since its 0.7.0). Change this list only when the registry or a demo changes, in every
@@ -56,7 +58,7 @@ export const DEMOS = Object.freeze([
   {path: 'opticalshops', name: 'Optical Shops', group: 'Location', at: true, en: true},
   {path: 'pharmacy', name: 'Pharmacy', group: 'Location', at: true, en: true},
   {path: 'restaurant', name: 'Restaurants', group: 'Location', at: true, en: true},
-  {path: 'tourism', name: 'Tourism', group: 'Location', at: true, en: true},
+  {path: 'touristdestination', name: 'Tourist Destination', group: 'Location', at: true, en: true},
   {path: 'governmentoffice', name: 'Government Office', group: 'Living', at: true, en: true},
   {path: 'hospital', name: 'Hospital', group: 'Living', at: true, en: true},
   {path: 'road', name: 'Road', group: 'Living', at: true, en: true},
