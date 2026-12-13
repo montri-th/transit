@@ -15,6 +15,7 @@
  */
 import {STATUS, ELEVATION_LABEL, hasPoint, provinceByCode} from './model.js';
 import {logoPlate} from './operator-logos.js';
+import {targetFacts} from './pipeline.js';
 
 const NUMBER = new Intl.NumberFormat('th-TH', {maximumFractionDigits: 0});
 const DECIMAL = new Intl.NumberFormat('th-TH', {maximumFractionDigits: 1});
@@ -59,7 +60,7 @@ export function metricTile(value, label, kind = 'plain') {
  * focusMode: 'auto' (default — the top hubs carry the detail, the rest is quiet),
  * 'explicit' (a chosen line) or 'none' (everything in detail).
  */
-export function renderOverview({insight, summary, lineRanking = [], provinces = [], focusMode = 'auto', asOf = '', provinceName = '', logoFor = () => null}) {
+export function renderOverview({insight, summary, lineRanking = [], provinces = [], focusMode = 'auto', asOf = '', provinceName = '', logoFor = () => null, pipeline = ''}) {
   let aha;
   if (!summary.stations) {
     aha = `<section class="aha" aria-label="ข้อค้นพบ"><p class="eyebrow">ข้อค้นพบแรก</p><h2>ไม่พบสถานีตามตัวกรองนี้</h2>
@@ -100,7 +101,7 @@ export function renderOverview({insight, summary, lineRanking = [], provinces = 
     <div class="section-heading"><h3 id="province-title">จังหวัดที่มีสถานี</h3><span class="hint">${num(provinces.length)} จังหวัด</span></div>
     <ul class="province-list">${provinces.slice(0, 20).map(p => `<li><button type="button" class="province-row" data-action="select-province" data-id="${esc(p.code)}" aria-label="${esc(p.name)} ${num(p.stations)} สถานี ${num(p.lines)} สาย กดเพื่อดูจังหวัด"><i class="province-swatch" style="background:${esc(p.fill)}" aria-hidden="true"></i><span class="province-name">${esc(p.name)}</span><span class="province-count data-number">${num(p.stations)}<small>สถานี · ${num(p.lines)} สาย</small></span></button></li>`).join('')}</ul>
   </section>` : '';
-  return `${aha}${metrics}${lineList}${provinceList}<p class="hint panel-foot">CityMETER Transit · ข้อมูล ${esc(thaiDate(asOf))}</p>`;
+  return `${aha}${metrics}${lineList}${pipeline}${provinceList}<p class="hint panel-foot">CityMETER Transit · ข้อมูล ${esc(thaiDate(asOf))}</p>`;
 }
 
 /* ---------- Line profile ---------- */
@@ -121,7 +122,8 @@ export function renderLine(p, {logos = {}} = {}) {
   const facts = [
     l.operator ? `<dt>ผู้ให้บริการ</dt><dd>${logos.operator ? `<span class="operator-name">${logoPlate(logos.operator, {height: 20})}<span>${esc(l.operator)}</span></span>` : esc(l.operator)}<br><span class="hint">ตาม GTFS ของ สนข.</span></dd>` : '',
     construction && p.stage ? `<dt>ขั้นงาน</dt><dd>${esc(p.stage)}</dd>` : '',
-    construction && p.target ? `<dt>เป้าหมาย</dt><dd>${esc(p.target)}<br><span class="hint">${esc(p.targetNote || 'เป้าหมายตามแหล่ง ไม่ใช่วันเปิดจริง')}</span></dd>` : '',
+    // TS-23: what the sources state, in their words — a target, an expectation or a contract completion, never an opening.
+    construction ? targetFacts(p.target) : '',
     Number.isFinite(p.lengthKm) ? `<dt>แนวเส้น</dt><dd><span class="data-number">${dec(p.lengthKm)}</span> กม.<br><span class="hint">${esc(p.lengthSource || '')}</span></dd>` : '',
     construction && p.alignmentNote ? `<dt>แนวเส้น</dt><dd><span class="hint">${esc(p.alignmentNote)}</span></dd>` : '',
   ].join('');

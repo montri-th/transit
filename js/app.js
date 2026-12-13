@@ -33,6 +33,7 @@ import {decodePolyline, decodePoints} from './polyline.js';
 import {computeInsight, rankLines, buildLineProfile, buildStationDetail} from './profile-model.js';
 import {renderOverview, renderLine, renderStation, renderFilterChips, statusPill, link, esc, num, lineBadges} from './panel.js';
 import {renderInsightChart} from './charts.js';
+import {buildPipeline, pipelineSection} from './pipeline.js';
 import {loadMapLibrary, loadThree} from './vendors.js';
 import {installStationPins} from './pins.js';
 import {installRailLines, installOptionalLayers, installAreaLabels} from './map-layers.js';
@@ -254,7 +255,10 @@ function renderPanel() {
     const insight = computeInsight(state.scopeStations, state.data.complexes || []);
     const ranking = rankLines(state.scopeStations, state.data.lines, state.data.systems).rows;
     const provinces = $('province').value ? [] : (state.provinceModel?.provinces || buildProvinceModelSafe()).filter(p => p.stations > 0).sort((a, b) => b.stations - a.stations || b.lines - a.lines);
-    html = renderOverview({insight, summary: summarize(state.scopeStations, state.data.lines, state.data.complexes), lineRanking: ranking, provinces, logoFor: lineLogoFor, focusMode: state.focusMode, asOf: state.data.meta?.asOf || '', provinceName: provinceByCode($('province').value)?.th || ''});
+    const summary = summarize(state.scopeStations, state.data.lines, state.data.complexes);
+    // TS-23: the lines under construction in the selection and what their sources state, on one time axis.
+    const pipeline = pipelineSection(buildPipeline(state.scopeStations, state.data.lines, {asOf: state.data.meta?.asOf || ''}), summary);
+    html = renderOverview({insight, summary, lineRanking: ranking, provinces, logoFor: lineLogoFor, focusMode: state.focusMode, asOf: state.data.meta?.asOf || '', provinceName: provinceByCode($('province').value)?.th || '', pipeline});
     renderMapAha(insight);
   } else {
     $('map-aha').hidden = true;

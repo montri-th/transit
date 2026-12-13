@@ -237,6 +237,35 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
 .line-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .operator-name { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .progress { display: grid; grid-template-columns: minmax(0, 1fr) 52px; align-items: center; gap: 8px; }
+/* TS-23: stations on the way — one neutral ink; the line's own colour only in its swatch. A mark of the chart is not a target:
+   each row is one button that opens the line. Shapes: diamond เป้าหมาย · square กำหนดเสร็จตามสัญญา · circle คาดว่า. */
+.pipeline-now { margin: 0 0 6px; font-size: 13px; color: var(--text-secondary); }
+.pipeline-now strong { color: var(--text-primary); font-weight: 600; }
+.pipeline-key { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-secondary); }
+.pipeline-key li { display: inline-flex; align-items: center; gap: 6px; }
+.pipeline-key .pipeline-mark, .pipeline-key .pipeline-now-line { position: static; margin: 0; }
+.pipeline-key .pipeline-now-line { display: inline-block; height: 12px; }
+.pipeline-axis { position: relative; height: 18px; margin: 0 7px; font: 400 12px/18px var(--font-mono); color: var(--text-secondary); }
+.pipeline-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.pipeline-axis span.is-first { transform: none; }
+.pipeline-axis span.is-last { transform: translateX(-100%); }
+.pipeline { min-width: 0; }
+.pipeline-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.pipeline-list li { min-width: 0; }
+.pipeline-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; width: 100%; min-width: 0; white-space: normal; min-height: 44px; padding: 6px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pipeline-row:hover { background: var(--surface-alt); }
+.pipeline-row:focus-visible { outline: 2px solid var(--interaction-focus-ring); outline-offset: 1px; }
+.pipeline-name { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; min-width: 0; }
+.pipeline-count { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--text-secondary); white-space: nowrap; }
+.pipeline-track { position: relative; height: 14px; }
+.pipeline-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border-hairline); }
+.pipeline-now-line { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; background: var(--text-primary); }
+.pipeline-built { position: absolute; top: 4px; height: 6px; background: var(--text-secondary); border-radius: 2px; }
+.pipeline-ahead { position: absolute; top: 4px; height: 6px; box-sizing: border-box; border: 1.5px dashed var(--text-secondary); border-left: 0; border-radius: 0 2px 2px 0; }
+.pipeline-mark { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; box-sizing: border-box; background: var(--surface-card); border: 2px solid var(--text-primary); }
+.pipeline-mark.is-target { transform: rotate(45deg) scale(0.9); }
+.pipeline-mark.is-expected { border-radius: 50%; }
+.pipeline-words { font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); white-space: normal; overflow-wrap: anywhere; }
 .progress-track { height: 10px; background: var(--surface-soft); border: 1px solid var(--border-hairline); border-radius: 3px; overflow: hidden; }
 .progress-fill { display: block; height: 100%; background: var(--text-secondary); }
 .progress-value { text-align: right; font: 400 13px/1.2 var(--font-mono); }
