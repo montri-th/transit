@@ -1,7 +1,7 @@
 /**
  * citymeter-shell — the shared code of the CityMETER demos (js/shell/): navigation (0.1.0), the map modules (0.2.0),
  * the header (0.3.0), the subdistrict, local-unit and locale levels (0.4.0, 0.4.1), a zone a dataset defines itself
- * (0.4.2), networks (0.4.3), the page language (0.5.0, words in context 0.5.1, cut titles 0.5.2, Pharmacy and Restaurants in English 0.5.3), a demo kept inside another repository (0.5.4: Industrial Estate) and time (0.7.0: the period on view `t` in the address, the trend panel js/shell/trend.js with trend.css). This file is the same in every repository that carries the shell: the files must match
+ * (0.4.2), networks (0.4.3), the page language (0.5.0, words in context 0.5.1, cut titles 0.5.2, Pharmacy and Restaurants in English 0.5.3), a demo kept inside another repository (0.5.4: Industrial Estate) and time (0.7.0: the period on view `t` in the address, the trend panel js/shell/trend.js with trend.css; 0.7.2: a stock read by its 12-month averages, a break's definition in English, bars inside their slots). This file is the same in every repository that carries the shell: the files must match
  * js/shell/manifest.json byte for byte (and so must the files it lists under `shared`), and the navigation modules
  * must keep the contract of demo-platform-review §5.2–5.3 (address grammar, history, breadcrumb, tab title). The map
  * modules keep their own tests in each repository (tests/camera.test.js, tests/terrain.test.js …); the launch card
@@ -1066,4 +1066,72 @@ test('the launch card waits three minutes for the page to start, and ten minutes
   assert.ok(!/,180000\)|,60000\)/.test(launch), 'one constant for the wait');
   const css = readFileSync(new URL('../../trend.css', SHELL), 'utf8');
   assert.match(css, /\.trend-table-fold \{ min-width: 0; overflow-x: auto; \}/, 'a wide table scrolls inside its fold');
+});
+
+// ---- 0.7.2: a stock, a definition in English, bars inside the chart ---------------------------------------------------
+
+/* Registered population is a level, not a count per month: twelve monthly levels are never added up. Synthetic monthly
+   levels of one province, 24 months; the same months read as a count per period give the same change and counts. */
+const LEVELS = Array.from({length: 24}, (_, i) => 1806000 - i * 300 + (i % 3) * 17);
+const stockDoc = (over = {}) => visitorsDoc(LEVELS, {
+  measure: {id: 'population', th: 'คนในทะเบียน', en: 'Registered population', unit: 'คน', unitEn: 'people', denominator: null, kind: 'S1', additive: true, stock: true},
+  time: {mode: 'MONTH', grain: 'month', start: '2024-11', end: '2026-11', preliminaryFrom: null, calendar: 'gregorian'},
+  ...over,
+});
+
+test('trend: a stock is read by its 12-month averages, never a sum of levels; the change and the counts are a total\'s (0.7.2)', () => {
+  const doc = stockDoc();
+  const d = direction(doc, 'BKK');
+  const flow = direction({...doc, measure: {...doc.measure, stock: false}}, 'BKK');
+  const avg = a => a.reduce((s, v) => s + v, 0) / a.length;
+  assert.deepEqual([d.stock, d.base.value, d.latest.value], [true, avg(LEVELS.slice(0, 12)), avg(LEVELS.slice(12))]);
+  assert.deepEqual([flow.stock, flow.base.value, flow.latest.value], [false, LEVELS.slice(0, 12).reduce((s, v) => s + v, 0), LEVELS.slice(12).reduce((s, v) => s + v, 0)]);
+  assert.deepEqual([pctText(d.pct), d.state, countsText(d), badgeHtml(d)], [pctText(flow.pct), flow.state, countsText(flow), badgeHtml(flow)], 'the same reading either way');
+  const th = summaryText(doc, 'BKK', {nameOf});
+  assert.match(th, /^กรุงเทพมหานคร · คนในทะเบียน: เฉลี่ย 12 เดือนล่าสุด \(พ\.ย\. 2568 – ต\.ค\. 2569\) 1\.80 ล้าน คน จาก 1\.80 ล้าน ใน 12 เดือนก่อน \(−0\.2%\) · ทรงตัว/);
+  assert.match(summaryText(doc, 'BKK', {nameOf, lang: 'en'}), /^Bangkok · Registered population: average of the latest 12 months \(Nov 2025 – Oct 2026\) 1\.80 million people, from 1\.80 million over the 12 months before \(−0\.2%\)/);
+  assert.doesNotMatch(th, /21\.|ล้าน คน จาก 21/, 'never twelve levels added up');
+  // below a million the average is said as a whole number of people; a level with a fraction keeps one decimal
+  const small = stockDoc({areas: {BKK: LEVELS.map((v, i) => [shiftPeriod('2024-12', i), Math.round(v / 40), 'measured'])}});
+  assert.match(summaryText(small, 'BKK', {nameOf}), /เฉลี่ย 12 เดือนล่าสุด \(ธ\.ค\. 2568 – พ\.ย\. 2569\) 45,019 คน จาก 45,109 ใน 12 เดือนก่อน/);
+  const share = stockDoc({measure: {...stockDoc().measure, unit: '%', unitEn: '%'}, areas: {BKK: LEVELS.map((v, i) => [shiftPeriod('2024-12', i), (v - 1790000) / 100, 'measured'])}});
+  assert.match(summaryText(share, 'BKK', {nameOf}), /เฉลี่ย 12 เดือนล่าสุด \([^)]+\) 107\.7 % จาก 143\.7 ใน 12 เดือนก่อน/, 'a level with a fraction keeps one decimal');
+});
+
+test('trend: a break says its new definition in the page language; without an English one the English note names only the date (0.7.2)', () => {
+  const segments = [{id: 'obec', from: '2016', to: '2021', definition: 'สพฐ. เท่านั้น'}, {id: 'all', from: '2022', to: '2026', definition: 'ทุกสังกัด', definitionEn: 'every jurisdiction'}];
+  const areas = {KKN: [100, 98, 97, 95, 94, 93, 160, 158, 157, 155, 150].map((v, i) => [String(2016 + i), v, 'measured'])};
+  const doc = trendDoc({segments, areas, parents: {}});
+  assert.match(chartHtml(doc, 'KKN', {nameOf}), /เส้นประแนวตั้ง: นิยามเปลี่ยนตั้งแต่ 2565 \(ทุกสังกัด\) จึงไม่ต่อเส้น/);
+  assert.match(chartHtml(doc, 'KKN', {nameOf, lang: 'en'}), /Dashed rule: the definition changes from 2022 \(every jurisdiction\); the lines are not joined/);
+  const bare = trendDoc({segments: segments.map(({definitionEn, ...s}) => s), areas, parents: {}});
+  const en = chartHtml(bare, 'KKN', {nameOf, lang: 'en'});
+  assert.match(en, /Dashed rule: the definition changes from 2022; the lines are not joined/);
+  assert.doesNotMatch(en.replace(/aria-label="[^"]*"/g, ''), /ทุกสังกัด/, 'no Thai definition on an English page');
+});
+
+test('trend: every bar stands inside the chart, however few periods there are — yearly bars and S3 stacks over one year (0.7.2)', () => {
+  const inside = (html, label) => {
+    const svg = html.match(/<svg class="trend-svg"[\s\S]*?<\/svg>/)[0];
+    const bars = [...svg.matchAll(/<rect class="trend-(?:bar|missing|zero)[^"]*"[^>]* x="([\d.-]+)"[^>]* width="([\d.]+)"/g)];
+    assert.ok(bars.length, label);
+    for (const [, x, w] of bars) assert.ok(Number(x) >= 0 && Number(x) + Number(w) <= 600, `${label}: ${x} + ${w}`);
+  };
+  for (const n of [1, 2, 8, 11]) {
+    const years = Array.from({length: n}, (_, i) => String(2026 - n + 1 + i));
+    const doc = trendDoc({areas: {KKN: years.map((y, i) => [y, 1000 + i * 10, 'measured'])}, parents: {}, time: {mode: 'YEAR', grain: 'year', start: years[0], end: years.at(-1), preliminaryFrom: null, calendar: 'gregorian'},
+      segments: [{id: 'all', from: years[0], to: years.at(-1), definition: 'ทั้งหมด'}]});
+    doc.display.chart = 'bars';
+    inside(chartHtml(doc, 'KKN', {nameOf}), `${n} years`);
+  }
+  const months = Array.from({length: 21}, (_, i) => shiftPeriod('2023-08', i));
+  const flows = visitorsDoc(undefined, {
+    measure: {id: 'factory-flows', th: 'โรงงานเริ่มและเลิก', en: 'Factories started and closed', unit: 'แห่ง', unitEn: 'factories', denominator: null, kind: 'S3', additive: true,
+      parts: [{id: 'start', th: 'เริ่ม', en: 'Started', sign: 1}, {id: 'cancel', th: 'เลิก', en: 'Closed', sign: -1}]},
+    time: {mode: 'MONTH', grain: 'month', start: '2023-08', end: '2025-04', preliminaryFrom: null, calendar: 'gregorian'},
+    areas: {UTI: months.flatMap((m, i) => [[m, 5 + (i % 4), 'measured', 'start'], [m, 1 + (i % 3), 'measured', 'cancel']])},
+    display: {chart: 'inout', transform: 'none', table: true},
+  });
+  inside(chartHtml(flows, 'UTI', {nameOf}), 'S3 ทั้งหมด');
+  inside(chartHtml(flows, 'UTI', {nameOf, chip: '1y'}), 'S3 1 ปี');
 });

@@ -1,5 +1,6 @@
 /**
- * citymeter-shell · how one figure changed over time, read the same way in every demo (0.7.0, time-series plan TS-02).
+ * citymeter-shell · how one figure changed over time, read the same way in every demo (0.7.0, time-series plan TS-02;
+ * 0.7.2 a stock read by its averages, a break's definition in English, bars inside their slots).
  *
  * Input: a trend file `citymeter-trend/1` (the hub's docs/time-series/trend.schema.json): one measure, its source, the
  * time axis, the boundary, the definition segments and, per area address `at`, rows [period, value, state(, part)].
@@ -8,20 +9,24 @@
  *   yearly     the latest year against the first year of the window; every year of the window must be measured
  *   monthly    the latest 12 months against the 12 before; at least `minMeasured` (22) of the 24 measured, and a month
  *              is compared only when it and the same month a year earlier are both measured (the count is said when
- *              fewer than 12 pairs remain)
+ *              fewer than 12 pairs remain); a count per period (`measure.stock` false: visitors, new registrations) is
+ *              read by its 12-month totals, a stock (`measure.stock` true: people in the registry, shops open) by its
+ *              12-month averages — never a sum of levels (0.7.2); the change and the counts are the same either way
  *   flat       a change within ±flatPct (2 %) of the first value, read on the figure as printed, is ทรงตัว
  *   steadiness ต่อเนื่อง ≥ 80 % of the steps go the way of the whole · เป็นส่วนใหญ่ 60–79 % · ขึ้นลงสลับ < 60 %; the
  *              counts are always printed beside the word
  *   words      เพิ่มขึ้น · ทรงตัว · ลดลง · ข้อมูลยังไม่พอ — never a forecast: nothing is drawn after the last measured
  *              period, and no line runs past it
  *   segments   one line per definition; a direction never crosses a segment's edge, an edge on screen is a break mark
+ *              with the new definition in the page's language (`definitionEn` in English, 0.7.2)
  *   windows    1 · 5 · 10 years, offered only inside the latest definition, and ทั้งหมด (every segment, broken)
  *   states     EVID-05: a missing value is never 0 and never joined across; preliminary periods carry a label
  *   years      พ.ศ. on Thai pages, ค.ศ. in English; addresses and files keep ค.ศ. (`yyyy`, `yyyy-mm`)
  * Colour: the theme's own tokens through trend.css — lines `--series-N-ink`, bars `--series-N-fill`
  * (landometer-series-10-v8, DATAVIZ-05), states their EVID-05 tokens. This module writes no colour value. A series also
  * differs by its dash and its marker, the legend names it, and every chart comes with a table (DATAVIZ-01). The SVG
- * carries no text, so nothing on a 393 px screen shrinks under the caption size: labels are HTML around it.
+ * carries no text, so nothing on a 393 px screen shrinks under the caption size: labels are HTML around it. A bar stands in
+ * the middle of its own slot, so the first and the last bar stay inside the chart however few periods there are (0.7.2).
  * An increase is not called good nor a decrease bad: the badge is one neutral style with an arrow, a sign and a word.
  *
  * Part of the shared CityMETER demo shell: edit it in every repository at once (js/shell/manifest.json).
@@ -222,9 +227,12 @@ export function direction(doc, at, {chip = 'all', part, span} = {}) {
       if (isMeasured(a?.state) && isMeasured(b?.state)) pairs.push([a.value, b.value]);
     }
     const steps = {up: pairs.filter(([a, b]) => b > a).length, down: pairs.filter(([a, b]) => b < a).length, equal: pairs.filter(([a, b]) => b === a).length, total: pairs.length};
-    const sum = i => pairs.reduce((s, pair) => s + pair[i], 0);
-    return settle(out, {grain: 'month', base: {start: months[0], end: months[11], value: sum(0)}, latest: {start: months[12], end: months[23], value: sum(1)}, steps,
-      prelim: months.filter(m => by.get(m)?.prelim && isMeasured(by.get(m)?.state)).length, pairs: pairs.length}, steadiness);
+    // a count per period adds up over 12 months; a stock is a level, so its 12 months are averaged (the change is the same)
+    const stock = doc.measure?.stock === true;
+    const sum = i => pairs.reduce((s, pair) => s + pair[i], 0) / (stock ? pairs.length : 1);
+    return settle(out, {grain: 'month', stock, base: {start: months[0], end: months[11], value: sum(0)}, latest: {start: months[12], end: months[23], value: sum(1)}, steps,
+      prelim: months.filter(m => by.get(m)?.prelim && isMeasured(by.get(m)?.state)).length, pairs: pairs.length,
+      decimals: pairs.flat().some(v => !Number.isInteger(v)) ? 1 : 0}, steadiness);
   }
   return {...out, state: 'insufficient', reason: 'rule'};
 }
@@ -291,9 +299,13 @@ export function summaryText(doc, at, {chip = 'all', part, lang = LANG, nameOf = 
       : `${compactText(d.latest.value, lang)} ${unit}ในปี ${periodLabel(d.latest.end, lang)} จาก ${compactText(d.base.value, lang)} ${unit}ในปี ${periodLabel(d.base.start, lang)} (${change})`;
     return `${head}: ${measured}${against} · ${word}${d.prelim ? (e ? ` · ${d.prelim} preliminary years` : ` · มีตัวเลขเบื้องต้น ${d.prelim} ปี`) : ''}`;
   }
-  const measured = e
-    ? `latest 12 months (${spanLabel(d.latest.start, d.latest.end, lang)}) ${compactText(d.latest.value, lang)} ${unit}, from ${compactText(d.base.value, lang)} in the 12 months before (${change})`
-    : `12 เดือนล่าสุด (${spanLabel(d.latest.start, d.latest.end, lang)}) ${compactText(d.latest.value, lang)} ${unit} จาก ${compactText(d.base.value, lang)} ใน 12 เดือนก่อน (${change})`;
+  const shown = v => (d.stock ? Math.round(v * 10 ** d.decimals) / 10 ** d.decimals : v);
+  const measured = d.stock
+    ? (e ? `average of the latest 12 months (${spanLabel(d.latest.start, d.latest.end, lang)}) ${compactText(shown(d.latest.value), lang)} ${unit}, from ${compactText(shown(d.base.value), lang)} over the 12 months before (${change})`
+      : `เฉลี่ย 12 เดือนล่าสุด (${spanLabel(d.latest.start, d.latest.end, lang)}) ${compactText(shown(d.latest.value), lang)} ${unit} จาก ${compactText(shown(d.base.value), lang)} ใน 12 เดือนก่อน (${change})`)
+    : e
+      ? `latest 12 months (${spanLabel(d.latest.start, d.latest.end, lang)}) ${compactText(d.latest.value, lang)} ${unit}, from ${compactText(d.base.value, lang)} in the 12 months before (${change})`
+      : `12 เดือนล่าสุด (${spanLabel(d.latest.start, d.latest.end, lang)}) ${compactText(d.latest.value, lang)} ${unit} จาก ${compactText(d.base.value, lang)} ใน 12 เดือนก่อน (${change})`;
   const prelim = d.prelim ? (e ? ` · ${d.prelim} preliminary months` : ` · มีตัวเลขเบื้องต้น ${d.prelim} เดือน`) : '';
   const pairs = d.pairs < 12 ? (e ? ` · ${d.pairs} months measured in both years` : ` · เทียบ ${d.pairs} เดือนที่มีค่าทั้งสองปี`) : '';
   return `${head}: ${measured}${against} · ${word}${prelim}${pairs}`;
@@ -379,10 +391,13 @@ const keySvg = (n, shape, kind = 'line') => `<svg class="trend-key trend-s${n}" 
   ? '<rect class="trend-bar" x="7" y="1" width="14" height="10"/>'
   : `<line class="trend-line" x1="1" y1="6" x2="27" y2="6"/>${marker(shape, 14, 6, 3)}`}</svg>`;
 
-function frame(w) {
+function frame(w, {slots = false} = {}) {
   const i0 = periodIndex(w.start), i1 = periodIndex(w.end), n = Math.max(1, i1 - i0);
-  const x = period => (i1 === i0 ? W / 2 : PAD + ((periodIndex(period) - i0) / n) * (W - 2 * PAD));
-  return {x, step: (W - 2 * PAD) / (n + 1), i0, i1};
+  const step = (W - 2 * PAD) / (i1 - i0 + 1);
+  // a line runs from edge to edge; a bar stands in the middle of its own slot, so no bar crosses the chart's edge
+  const x = slots ? period => PAD + (periodIndex(period) - i0 + 0.5) * step
+    : period => (i1 === i0 ? W / 2 : PAD + ((periodIndex(period) - i0) / n) * (W - 2 * PAD));
+  return {x, step, i0, i1};
 }
 function scaleY(values, {zero = false} = {}) {
   let lo = Math.min(...values), hi = Math.max(...values);
@@ -414,7 +429,7 @@ function notesOf(doc, w, lang, extra = []) {
   if (from && periodIndex(from) <= periodIndex(w.end)) notes.push(e ? `Shaded: preliminary figures from ${periodLabel(from, lang)}` : `แถบจาง: ตัวเลขเบื้องต้นตั้งแต่ ${periodLabel(from, lang)}`);
   for (const s of segmentsOf(doc).slice(1)) {
     const at = s.from.length === w.start.length ? s.from : (YEAR.test(w.start) ? s.from.slice(0, 4) : `${s.from}-01`);
-    if (periodIndex(at) > periodIndex(w.start) && periodIndex(at) <= periodIndex(w.end)) notes.push(e ? `Dashed rule: the definition changes from ${periodLabel(s.from, lang)} (${s.definition}); the lines are not joined` : `เส้นประแนวตั้ง: นิยามเปลี่ยนตั้งแต่ ${periodLabel(s.from, lang)} (${s.definition}) จึงไม่ต่อเส้น`);
+    if (periodIndex(at) > periodIndex(w.start) && periodIndex(at) <= periodIndex(w.end)) notes.push(e ? `Dashed rule: the definition changes from ${periodLabel(s.from, lang)}${s.definitionEn ? ` (${s.definitionEn})` : ''}; the lines are not joined` : `เส้นประแนวตั้ง: นิยามเปลี่ยนตั้งแต่ ${periodLabel(s.from, lang)} (${s.definition}) จึงไม่ต่อเส้น`);
   }
   return notes;
 }
@@ -472,7 +487,7 @@ function barMarks(doc, at, w, {part, lang, nameOf, series = {}, t}) {
   const points = seriesOf(doc, at, part).filter(p => inWindow(w, p.period));
   const measured = points.filter(p => isMeasured(p.state));
   if (!measured.length) return null;
-  const {x, step} = frame(w);
+  const {x, step} = frame(w, {slots: true});
   const {y, lo, hi} = scaleY(measured.map(p => p.value), {zero: true});
   const id = `trend-hatch-${++uid}`, width = Math.max(2, step * 0.7), base = y(0);
   const bars = points.map(p => {
@@ -493,7 +508,7 @@ function inoutMarks(doc, at, w, {lang, series = {}, t}) {
   const net = seriesOf(doc, at).filter(p => inWindow(w, p.period));
   const periods = net.map(p => p.period);
   if (!net.some(p => isMeasured(p.state))) return null;
-  const {x, step} = frame(w);
+  const {x, step} = frame(w, {slots: true});
   const ups = periods.map(p => per.filter(q => (q.sign ?? 1) > 0).reduce((s, q) => s + (q.points.get(p)?.value || 0), 0));
   const downs = periods.map(p => per.filter(q => (q.sign ?? 1) < 0).reduce((s, q) => s + (q.points.get(p)?.value || 0), 0));
   const {y, lo, hi} = scaleY([...ups, ...downs.map(v => -v), ...net.filter(p => isMeasured(p.state)).map(p => p.value)], {zero: true});
