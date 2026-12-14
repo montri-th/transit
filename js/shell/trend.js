@@ -1,6 +1,7 @@
 /**
  * citymeter-shell · how one figure changed over time, read the same way in every demo (0.7.0, time-series plan TS-02;
- * 0.7.2 a stock read by its averages, a break's definition in English, bars inside their slots).
+ * 0.7.2 a stock read by its averages, a break's definition in English, bars inside their slots; 0.7.3 a vertical axis
+ * of round values on hairlines, and every period's values beside its column on a pointer, a tap or the arrow keys).
  *
  * Input: a trend file `citymeter-trend/1` (the hub's docs/time-series/trend.schema.json): one measure, its source, the
  * time axis, the boundary, the definition segments and, per area address `at`, rows [period, value, state(, part)].
@@ -25,7 +26,9 @@
  * Colour: the theme's own tokens through trend.css — lines `--series-N-ink`, bars `--series-N-fill`
  * (landometer-series-10-v8, DATAVIZ-05), states their EVID-05 tokens. This module writes no colour value. A series also
  * differs by its dash and its marker, the legend names it, and every chart comes with a table (DATAVIZ-01). The SVG
- * carries no text, so nothing on a 393 px screen shrinks under the caption size: labels are HTML around it. A bar stands in
+ * carries no text, so nothing on a 393 px screen shrinks under the caption size: labels and tips are HTML around it.
+ * The axis (0.7.3): at most four round values (1, 2, 2.5 or 5 times a power of ten) from the first to the last hairline,
+ * 0 on it for bars, parts and a season, millions as “ล้าน” · “M”, a count never on a fractional step. A bar stands in
  * the middle of its own slot, so the first and the last bar stay inside the chart however few periods there are (0.7.2).
  * An increase is not called good nor a decrease bad: the badge is one neutral style with an arrow, a sign and a word.
  *
@@ -377,7 +380,9 @@ function areasOf(doc, at, compare) {
 
 // ---- charts: marks only (no text inside the SVG), labels in HTML around it --------------------------------------------
 
-const W = 600, H = 180, PAD = 10;
+/** The frame every chart draws on (and a demo's own chart that joins the axis and the tips, 0.7.3). */
+export const FRAME = Object.freeze({W: 600, H: 180, PAD: 10});
+const {W, H, PAD} = FRAME;
 let uid = 0;
 
 function marker(shape, x, y, r = 3.5) {
@@ -397,14 +402,107 @@ function frame(w, {slots = false} = {}) {
   // a line runs from edge to edge; a bar stands in the middle of its own slot, so no bar crosses the chart's edge
   const x = slots ? period => PAD + (periodIndex(period) - i0 + 0.5) * step
     : period => (i1 === i0 ? W / 2 : PAD + ((periodIndex(period) - i0) / n) * (W - 2 * PAD));
-  return {x, step, i0, i1};
+  // the column a pointer, a tap or an arrow key reads (0.7.3): a slot, or half the way to the next point on a line
+  const half = slots ? step / 2 : (i1 === i0 ? W / 2 : (W - 2 * PAD) / (2 * n));
+  return {x, step, i0, i1, half};
 }
-function scaleY(values, {zero = false} = {}) {
-  let lo = Math.min(...values), hi = Math.max(...values);
+
+/** Round steps for an axis: 1, 2, 2.5 and 5 times a power of ten. */
+const NICE = [1, 2, 2.5, 5];
+const tidy = v => (Math.abs(v) < 1e-12 ? 0 : Number(v.toPrecision(12)));
+/**
+ * At most `max` round values that cover [lo, hi] (0.7.3): the axis runs from the first to the last, so every hairline
+ * has its label and the top one is never far above the data. A count (`integer`) never gets a fractional step; `zero`
+ * keeps 0 on the axis (bars, parts above and below the line, a season).
+ */
+export function niceTicks(lo, hi, {zero = false, integer = false, max = 4} = {}) {
   if (zero) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
-  if (lo === hi) { lo -= 1; hi += 1; }
-  return {lo, hi, y: v => PAD + (1 - (v - lo) / (hi - lo)) * (H - 2 * PAD)};
+  if (!(hi > lo)) {
+    const d = Math.abs(lo) * 0.05 || 1;
+    if (zero && lo === 0) hi = d; else { lo -= d; hi += d; }
+    if (zero) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+  }
+  const exp = Math.floor(Math.log10((hi - lo) / (max - 1)));
+  for (let e = exp - 1; e <= exp + 3; e++) {
+    for (const m of NICE) {
+      const step = tidy(m * 10 ** e);
+      if (integer && !Number.isInteger(step)) continue;
+      const a = tidy(Math.floor(lo / step + 1e-9) * step), b = tidy(Math.ceil(hi / step - 1e-9) * step);
+      const n = Math.round((b - a) / step) + 1;
+      if (n <= max) return {lo: a, hi: b, step, values: Array.from({length: n}, (_, k) => tidy(a + k * step))};
+    }
+  }
+  return {lo, hi, step: hi - lo, values: [lo, hi]};
 }
+const decimalsOf = v => {
+  const text = String(tidy(v));
+  const exp = /e-(\d+)$/.exec(text);
+  return exp ? Number(exp[1]) : (text.split('.')[1] || '').length;
+};
+/** The labels of an axis, one format for all of them: millions as “1.75 ล้าน” · “1.75M” when the axis reaches a million. */
+export function tickLabels(values, step, lang = LANG) {
+  const e = en(lang);
+  const big = Math.max(...values.map(v => Math.abs(v))) >= 1e6;
+  const scale = big ? 1e6 : 1, digits = Math.min(3, decimalsOf(step / scale));
+  const nf = new Intl.NumberFormat(e ? 'en-US' : 'th-TH', {minimumFractionDigits: digits, maximumFractionDigits: digits});
+  return values.map(v => (v === 0 ? '0' : `${v < 0 ? '−' : ''}${nf.format(Math.abs(v) / scale)}${big ? (e ? 'M' : ' ล้าน') : ''}`));
+}
+/** The vertical scale of a chart on round values (0.7.3); `ticks` are the values its hairlines and labels mark. */
+export function axisY(values, {zero = false, integer = false} = {}) {
+  const t = niceTicks(Math.min(...values), Math.max(...values), {zero, integer});
+  return {lo: t.lo, hi: t.hi, step: t.step, ticks: t.values, y: v => PAD + (1 - (v - t.lo) / (t.hi - t.lo)) * (H - 2 * PAD)};
+}
+/** The hairlines behind the marks; a chart that draws its own zero line skips the hairline at 0. */
+export function gridSvg(axis, {skipZero = false} = {}) {
+  return `<g class="trend-grid">${axis.ticks.filter(v => !(skipZero && v === 0)).map(v => `<line x1="0" y1="${axis.y(v).toFixed(1)}" x2="${W}" y2="${axis.y(v).toFixed(1)}"/>`).join('')}</g>`;
+}
+/**
+ * The axis labels as HTML beside the chart: gaps that grow in proportion to the distance between hairlines, and a label
+ * of no height at each line, so a label sits on its line at any width and never sets the chart's height.
+ */
+export function yAxisHtml(axis, lang) {
+  if (!axis) return '<div class="trend-y" aria-hidden="true"></div>';
+  const labels = tickLabels(axis.ticks, axis.step, lang);
+  const marks = axis.ticks.map((v, i) => ({y: axis.y(v), label: labels[i]})).sort((a, b) => a.y - b.y);
+  let prev = 0, html = '';
+  for (const m of marks) {
+    html += `<span class="trend-gap" style="flex-grow:${(m.y - prev).toFixed(2)}"></span><span class="trend-tick"><span>${esc(m.label)}</span></span>`;
+    prev = m.y;
+  }
+  return `<div class="trend-y" aria-hidden="true">${html}<span class="trend-gap" style="flex-grow:${(H - prev).toFixed(2)}"></span></div>`;
+}
+
+const unitOf = (doc, lang) => (en(lang) ? doc.measure.unitEn || doc.measure.unit : doc.measure.unit) || '';
+const stateText = (state, lang) => STATE_TEXT[en(lang) ? 'en' : 'th'][state] ?? STATE_TEXT[en(lang) ? 'en' : 'th'].no_data;
+/**
+ * An English unit for one (0.7.3): “1 factory”, “1 person”, “1 business”. The files give English units as plurals
+ * (`measure.unitEn`); one that is not a plural noun (km, %, million baht) stays as it is, and Thai has no plural.
+ */
+export function unitFor(value, unit, lang = LANG) {
+  if (!en(lang) || Math.abs(value) !== 1 || !unit) return unit;
+  if (unit === 'people') return 'person';
+  if (/ies$/.test(unit)) return unit.replace(/ies$/, 'y');
+  if (/(ss|sh|ch|x)es$/.test(unit)) return unit.replace(/es$/, '');
+  return /[^s]s$/.test(unit) ? unit.slice(0, -1) : unit;
+}
+/** One value as a tip reads it: the full number with its unit, “0” for a measured zero, the EVID-05 label otherwise. */
+function valueText(point, unit, lang, {signed = false} = {}) {
+  if (!point || !isMeasured(point.state)) return stateText(point?.state || 'no_data', lang);
+  const word = unitFor(point.value, unit, lang);
+  return `${signed ? deltaText(point.value, lang) || '0' : numberText(point.value, lang)}${word ? ` ${word}` : ''}`;
+}
+const tipTitle = (period, prelim, lang) => `${periodLabel(period, lang)}${prelim ? (en(lang) ? ' · preliminary' : ' · เบื้องต้น') : ''}`;
+/**
+ * The columns a reader can point at, tap or step through with the arrow keys (0.7.3): one transparent rect per period
+ * from the top to the bottom of the chart, the first and the last reaching the chart's edges; its tip is lines of text.
+ */
+export function hitsSvg(cells) {
+  return `<g class="trend-hits">${cells.map((c, i) => {
+    const a = i === 0 ? 0 : Math.max(0, c.a), b = i === cells.length - 1 ? W : Math.min(W, c.b);
+    return `<rect class="trend-hit" x="${a.toFixed(1)}" y="0" width="${Math.max(0, b - a).toFixed(1)}" height="${H}" data-tip="${esc(c.tip.join('\n'))}"/>`;
+  }).join('')}</g>`;
+}
+
 /** The preliminary band and the definition breaks inside a window, behind the marks. */
 function context(doc, w, x, step) {
   let out = '';
@@ -434,13 +532,14 @@ function notesOf(doc, w, lang, extra = []) {
   return notes;
 }
 const tMark = (t, w, x) => (t && periodIndex(t) !== null && inWindow(w, t) ? `<line class="trend-t" x1="${x(t).toFixed(1)}" y1="0" x2="${x(t).toFixed(1)}" y2="${H}"/>` : '');
+/** Every period of the window, oldest first, from the series given (a period any of them holds). */
+const windowPeriods = (w, lists) => [...new Set(lists.flat().map(p => p.period))].filter(p => inWindow(w, p)).sort((a, b) => periodIndex(a) - periodIndex(b));
 
 function lineMarks(doc, at, w, {part, lang, nameOf, compare, series = {}, t}) {
   const e = en(lang);
   const index = doc.display?.transform === 'index';
-  const {x, step} = frame(w);
-  const lines = areasOf(doc, at, compare).map((a, i) => {
-    const n = series[a] ?? ROLE_SERIES[i] ?? i + 1;
+  const {x, step, half} = frame(w);
+  const areas = areasOf(doc, at, compare).map((a, i) => {
     const points = seriesOf(doc, a, part).filter(p => inWindow(w, p.period));
     const bases = new Map();
     const value = p => {
@@ -450,6 +549,10 @@ function lineMarks(doc, at, w, {part, lang, nameOf, compare, series = {}, t}) {
       const b = bases.get(s);
       return b ? (p.value / b) * 100 : null;
     };
+    return {at: a, i, points, value};
+  });
+  const lines = areas.map(({at: a, i, points, value}) => {
+    const n = series[a] ?? ROLE_SERIES[i] ?? i + 1;
     const runs = [];
     let run = null, seg = null, prev = null;
     for (const p of points) {
@@ -462,15 +565,26 @@ function lineMarks(doc, at, w, {part, lang, nameOf, compare, series = {}, t}) {
     return {at: a, n, shape: MARKERS[i % MARKERS.length], runs};
   }).filter(l => l.runs.length);
   if (!lines.length) return null;
-  const {y, lo, hi} = scaleY(lines.flatMap(l => l.runs.flat().map(([, v]) => v)));
+  const all = lines.flatMap(l => l.runs.flat().map(([, v]) => v));
+  const axis = axisY(all, {integer: !index && all.every(Number.isInteger)});
+  const {y, lo} = axis;
   const marks = lines.map(l => `<g class="trend-series trend-s${l.n}">${l.runs.map(r => (r.length > 1
     ? `<path class="trend-line" d="${r.map(([p, v], k) => `${k ? 'L' : 'M'}${x(p).toFixed(1)} ${y(v).toFixed(1)}`).join('')}"/>` : ''))
     .join('')}${l.runs.map(r => marker(l.shape, x(r.at(-1)[0]), y(r.at(-1)[1]))).join('')}</g>`).join('');
-  const fmt = v => (index ? numberText(round1(v), lang) : compactText(v, lang));
+  const unit = unitOf(doc, lang), drawn = areas.filter(a => lines.some(l => l.at === a.at));
+  const named = drawn.length > 1;
+  const hits = windowPeriods(w, drawn.map(a => a.points)).map(p => {
+    const rows = drawn.map(a => {
+      const point = a.points.find(q => q.period === p);
+      const idx = index && point && isMeasured(point.state) ? a.value(point) : null;
+      return `${named ? `${nameOf(a.at, lang)} ` : ''}${valueText(point, unit, lang)}${idx !== null && idx !== undefined ? ` · ${e ? 'index' : 'ดัชนี'} ${numberText(round1(idx), lang)}` : ''}`;
+    });
+    return {a: x(p) - half, b: x(p) + half, tip: [tipTitle(p, drawn.some(a => a.points.find(q => q.period === p)?.prelim), lang), ...rows]};
+  });
   const notes = [];
   if (index) notes.push(e ? 'Index: the first year of each line = 100' : 'ดัชนี: ค่าปีแรกของแต่ละเส้น = 100');
-  if (lo > 0 || hi < 0) notes.push(e ? 'The vertical axis does not start at zero' : 'แกนตั้งไม่เริ่มที่ศูนย์');
-  return {svg: context(doc, w, x, step) + marks + tMark(t, w, x), top: fmt(hi), bottom: fmt(lo),
+  if (lo > 0 || axis.hi < 0) notes.push(e ? 'The vertical axis does not start at zero' : 'แกนตั้งไม่เริ่มที่ศูนย์');
+  return {svg: context(doc, w, x, step) + gridSvg(axis) + marks + tMark(t, w, x), axis, hits,
     legend: lines.map(l => ({key: keySvg(l.n, l.shape), label: nameOf(l.at, lang)})), notes: notesOf(doc, w, lang, notes)};
 }
 
@@ -488,7 +602,8 @@ function barMarks(doc, at, w, {part, lang, nameOf, series = {}, t}) {
   const measured = points.filter(p => isMeasured(p.state));
   if (!measured.length) return null;
   const {x, step} = frame(w, {slots: true});
-  const {y, lo, hi} = scaleY(measured.map(p => p.value), {zero: true});
+  const axis = axisY(measured.map(p => p.value), {zero: true, integer: measured.every(p => Number.isInteger(p.value))});
+  const {y} = axis;
   const id = `trend-hatch-${++uid}`, width = Math.max(2, step * 0.7), base = y(0);
   const bars = points.map(p => {
     const x0 = x(p.period) - width / 2;
@@ -497,8 +612,10 @@ function barMarks(doc, at, w, {part, lang, nameOf, series = {}, t}) {
     const top = Math.min(y(p.value), base);
     return `<rect class="trend-bar" x="${x0.toFixed(1)}" y="${top.toFixed(1)}" width="${width.toFixed(1)}" height="${Math.max(1, Math.abs(base - y(p.value))).toFixed(1)}"/>`;
   }).join('');
-  return {svg: hatch(id) + context(doc, w, x, step) + `<line class="trend-axis" x1="0" y1="${base.toFixed(1)}" x2="${W}" y2="${base.toFixed(1)}"/><g class="trend-series trend-s${n}">${bars}</g>` + tMark(t, w, x),
-    top: compactText(hi, lang), bottom: compactText(lo, lang), legend: [{key: keySvg(n, null, 'bar'), label: nameOf(at, lang)}], notes: notesOf(doc, w, lang)};
+  const unit = unitOf(doc, lang);
+  const hits = points.map(p => ({a: x(p.period) - step / 2, b: x(p.period) + step / 2, tip: [tipTitle(p.period, p.prelim, lang), valueText(p, unit, lang)]}));
+  return {svg: hatch(id) + context(doc, w, x, step) + gridSvg(axis, {skipZero: true}) + `<line class="trend-axis" x1="0" y1="${base.toFixed(1)}" x2="${W}" y2="${base.toFixed(1)}"/><g class="trend-series trend-s${n}">${bars}</g>` + tMark(t, w, x),
+    axis, hits, legend: [{key: keySvg(n, null, 'bar'), label: nameOf(at, lang)}], notes: notesOf(doc, w, lang)};
 }
 
 function inoutMarks(doc, at, w, {lang, series = {}, t}) {
@@ -511,7 +628,9 @@ function inoutMarks(doc, at, w, {lang, series = {}, t}) {
   const {x, step} = frame(w, {slots: true});
   const ups = periods.map(p => per.filter(q => (q.sign ?? 1) > 0).reduce((s, q) => s + (q.points.get(p)?.value || 0), 0));
   const downs = periods.map(p => per.filter(q => (q.sign ?? 1) < 0).reduce((s, q) => s + (q.points.get(p)?.value || 0), 0));
-  const {y, lo, hi} = scaleY([...ups, ...downs.map(v => -v), ...net.filter(p => isMeasured(p.state)).map(p => p.value)], {zero: true});
+  const values = [...ups, ...downs.map(v => -v), ...net.filter(p => isMeasured(p.state)).map(p => p.value)];
+  const axis = axisY(values, {zero: true, integer: values.every(Number.isInteger)});
+  const {y} = axis;
   const id = `trend-hatch-${++uid}`, width = Math.max(2, step * 0.7), base = y(0);
   const stacks = periods.map((p, k) => {
     const x0 = x(p) - width / 2;
@@ -535,8 +654,11 @@ function inoutMarks(doc, at, w, {lang, series = {}, t}) {
     prev = p.period;
   }
   const netLine = runs.map(r => (r.length > 1 ? `<path class="trend-line" d="${r.map((p, k) => `${k ? 'L' : 'M'}${x(p.period).toFixed(1)} ${y(p.value).toFixed(1)}`).join('')}"/>` : marker('diamond', x(r[0].period), y(r[0].value)))).join('');
-  return {svg: hatch(id) + context(doc, w, x, step) + `<line class="trend-axis" x1="0" y1="${base.toFixed(1)}" x2="${W}" y2="${base.toFixed(1)}"/>${stacks}<g class="trend-series trend-net">${netLine}</g>` + tMark(t, w, x),
-    top: compactText(hi, lang), bottom: compactText(lo, lang),
+  const unit = unitOf(doc, lang);
+  const hits = net.map(p => ({a: x(p.period) - step / 2, b: x(p.period) + step / 2, tip: [tipTitle(p.period, p.prelim, lang),
+    ...per.map(q => `${e ? q.en : q.th} ${valueText(q.points.get(p.period), unit, lang)}`), `${e ? 'Net' : 'สุทธิ'} ${valueText(p, unit, lang, {signed: true})}`]}));
+  return {svg: hatch(id) + context(doc, w, x, step) + gridSvg(axis, {skipZero: true}) + `<line class="trend-axis" x1="0" y1="${base.toFixed(1)}" x2="${W}" y2="${base.toFixed(1)}"/>${stacks}<g class="trend-series trend-net">${netLine}</g>` + tMark(t, w, x),
+    axis, hits,
     legend: [...per.map(q => ({key: keySvg(q.n, null, 'bar'), label: `${e ? q.en : q.th} ${(q.sign ?? 1) > 0 ? (e ? '(above the line)' : '(เหนือเส้น)') : (e ? '(below the line)' : '(ใต้เส้น)')}`})),
       {key: '<svg class="trend-key trend-net" viewBox="0 0 28 12" aria-hidden="true" focusable="false"><line class="trend-line" x1="1" y1="6" x2="27" y2="6"/></svg>', label: e ? 'Net' : 'สุทธิ'}], notes: notesOf(doc, w, lang)};
 }
@@ -551,7 +673,8 @@ function seasonMarks(doc, at, w, {part, lang, nameOf, series = {}}) {
   const values = [...now, ...before].filter(p => p && isMeasured(p.state)).map(p => p.value);
   if (!values.length) return null;
   const slot = (W - 2 * PAD) / 12, width = slot * 0.6;
-  const {y, lo, hi} = scaleY(values, {zero: true});
+  const axis = axisY(values, {zero: true, integer: values.every(Number.isInteger)});
+  const {y} = axis;
   const id = `trend-hatch-${++uid}`, base = y(0);
   const marks = months.map((m, k) => {
     const x0 = PAD + k * slot + (slot - width) / 2, p = now[k], q = before[k];
@@ -561,8 +684,11 @@ function seasonMarks(doc, at, w, {part, lang, nameOf, series = {}}) {
     const tick = q && isMeasured(q.state) ? `<line class="trend-prior" x1="${(x0 - 3).toFixed(1)}" y1="${y(q.value).toFixed(1)}" x2="${(x0 + width + 3).toFixed(1)}" y2="${y(q.value).toFixed(1)}"/>` : '';
     return bar + tick;
   }).join('');
-  return {svg: hatch(id) + `<line class="trend-axis" x1="0" y1="${base.toFixed(1)}" x2="${W}" y2="${base.toFixed(1)}"/><g class="trend-series trend-s${n}">${marks}</g>`,
-    top: compactText(hi, lang), bottom: compactText(lo, lang), start: months[0], end: months[11],
+  const unit = unitOf(doc, lang);
+  const hits = months.map((m, k) => ({a: PAD + k * slot, b: PAD + (k + 1) * slot,
+    tip: [tipTitle(m, now[k]?.prelim, lang), valueText(now[k], unit, lang), `${periodLabel(shiftPeriod(m, -12), lang)} ${valueText(before[k], unit, lang)}`]}));
+  return {svg: hatch(id) + gridSvg(axis, {skipZero: true}) + `<line class="trend-axis" x1="0" y1="${base.toFixed(1)}" x2="${W}" y2="${base.toFixed(1)}"/><g class="trend-series trend-s${n}">${marks}</g>`,
+    axis, hits, start: months[0], end: months[11],
     legend: [{key: keySvg(n, null, 'bar'), label: `${nameOf(at, lang)} · ${e ? 'latest 12 months' : '12 เดือนล่าสุด'}`},
       {key: '<svg class="trend-key" viewBox="0 0 28 12" aria-hidden="true" focusable="false"><line class="trend-prior" x1="4" y1="6" x2="24" y2="6"/></svg>', label: e ? 'the same month a year earlier' : 'เดือนเดียวกันของปีก่อน'}],
     notes: now.some(p => p?.prelim) ? [e ? 'Bars with a dashed edge: preliminary months' : 'แท่งขอบประ: เดือนที่เป็นตัวเลขเบื้องต้น'] : []};
@@ -571,42 +697,126 @@ function seasonMarks(doc, at, w, {part, lang, nameOf, series = {}}) {
 function eventMarks(doc, at, w, {lang, series = {}, t}) {
   const e = en(lang);
   const parts = doc.measure.parts?.length ? doc.measure.parts : [{id: undefined, th: doc.measure.th, en: doc.measure.en}];
-  const {x, step} = frame(w);
+  const {x, step, half} = frame(w);
   const lane = (H - 2 * PAD) / parts.length;
   const id = `trend-hatch-${++uid}`;
   let any = false;
+  const lists = parts.map(p => seriesOf(doc, at, p.id).filter(q => inWindow(w, q.period)));
   const marks = parts.map((p, i) => {
     const n = series[p.id] ?? ROLE_SERIES[i] ?? i + 1, cy = PAD + lane * (i + 0.5);
-    const dots = seriesOf(doc, at, p.id).filter(q => inWindow(w, q.period)).map(q => {
-      if (q.state === 'measured') { any = true; return `<g>${marker(MARKERS[i % MARKERS.length], x(q.period), cy, 5)}<title>${esc(`${periodLabel(q.period, lang)} · ${e ? p.en : p.th} ${numberText(q.value, lang)}`)}</title></g>`; }
+    const dots = lists[i].map(q => {
+      if (q.state === 'measured') { any = true; return marker(MARKERS[i % MARKERS.length], x(q.period), cy, 5); }
       return isMeasured(q.state) ? '' : missingMark(q.state, x(q.period) - Math.max(2, step * 0.35), Math.max(4, step * 0.7), cy + 4, id);
     }).join('');
     return `<g class="trend-series trend-s${n}"><line class="trend-lane" x1="0" y1="${cy.toFixed(1)}" x2="${W}" y2="${cy.toFixed(1)}"/>${dots}</g>`;
   }).join('');
   if (!any) return null;
-  return {svg: hatch(id) + context(doc, w, x, step) + marks + tMark(t, w, x), top: '', bottom: '',
+  const unit = unitOf(doc, lang);
+  const hits = windowPeriods(w, lists).map(period => ({a: x(period) - half, b: x(period) + half, tip: [tipTitle(period, false, lang),
+    ...parts.map((p, i) => `${parts.length > 1 ? `${e ? p.en : p.th} ` : ''}${valueText(lists[i].find(q => q.period === period), unit, lang)}`)]}));
+  return {svg: hatch(id) + context(doc, w, x, step) + marks + tMark(t, w, x), axis: null, hits,
     legend: parts.map((p, i) => ({key: keySvg(series[p.id] ?? ROLE_SERIES[i] ?? i + 1, MARKERS[i % MARKERS.length]), label: e ? p.en : p.th})),
     notes: notesOf(doc, w, lang, [e ? 'A mark is a period with at least one event; the counts are in the table' : 'หนึ่งจุดคือช่วงที่มีเหตุการณ์อย่างน้อยหนึ่งรายการ จำนวนอยู่ในตาราง'])};
 }
 
 const CHARTS = {line: lineMarks, bars: barMarks, inout: inoutMarks, season: seasonMarks, events: eventMarks};
 
+/** The attributes of a chart that tips its columns (0.7.3): one tab stop, named for what it does in the page's language. */
+export const plotAttrs = (lang = LANG) => `class="trend-plot" data-tips tabindex="0" role="group" aria-label="${esc(en(lang)
+  ? 'Values by period: point at the chart, tap it, or press the left and right arrows' : 'ค่ารายช่วงเวลา: ชี้หรือแตะที่กราฟ หรือกดลูกศรซ้ายขวา')}"`;
+/** The tip of a chart: its live region, empty (and not drawn) until a column is read. */
+export const TIP_HTML = '<div class="trend-tip" role="status" aria-live="polite"><div class="trend-tip-body"></div></div>';
+
 /**
- * The chart of `doc.display.chart` for one area (a line also draws the parents), with its HTML labels: the vertical
- * range on the left, the first and last period below, a legend and notes. `t` marks the period on view.
+ * The chart of `doc.display.chart` for one area (a line also draws the parents), with its HTML labels: round values on
+ * hairlines on the left (0.7.3), the first and last period below, a legend and notes. `t` marks the period on view.
+ * Every period is a column a pointer, a tap or the arrow keys read: its values show beside it (`wireTrendTips`).
  */
 export function chartHtml(doc, at, {chip = 'all', part, lang = LANG, nameOf = a => a, compare, series, t} = {}) {
   const w = windowOf(doc, at, chip, {part});
   const kind = CHARTS[doc.display?.chart] ? doc.display.chart : 'line';
   const drawn = w && CHARTS[kind](doc, at, w, {part, lang, nameOf, compare, series, t});
   if (!drawn) return '';
+  const e = en(lang);
   const label = summaryText(doc, at, {chip, part, lang, nameOf});
   const legend = drawn.legend.map(l => `<li>${l.key}<span>${esc(l.label)}</span></li>`).join('');
-  return `<figure class="trend-figure" data-chart="${kind}"><div class="trend-plot"><div class="trend-y" aria-hidden="true"><span>${esc(drawn.top)}</span><span>${esc(drawn.bottom)}</span></div>`
-    + `<svg class="trend-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}" focusable="false">${drawn.svg}</svg>`
+  return `<figure class="trend-figure" data-chart="${kind}"><div ${plotAttrs(lang)}>${yAxisHtml(drawn.axis, lang)}`
+    + `<svg class="trend-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}" focusable="false">${drawn.svg}${hitsSvg(drawn.hits)}</svg>`
+    + TIP_HTML
     + `<div class="trend-x" aria-hidden="true"><span>${esc(periodLabel(drawn.start || w.start, lang))}</span><span>${esc(periodLabel(drawn.end || w.end, lang))}</span></div></div>`
     + `<ul class="trend-legend">${legend}</ul>${drawn.notes.length ? `<p class="trend-notes">${drawn.notes.map(esc).join(' · ')}</p>` : ''}</figure>`;
 }
+
+/**
+ * The values of a column beside it (0.7.3): one set of listeners for every chart on a page, installed once when the
+ * module loads in a browser. A mouse or a pen shows a column as it passes and hides it on leaving the chart; a tap shows
+ * the column it touched until a tap elsewhere; on a focused chart ← → move a column, Home and End jump to the first and
+ * the last, Escape hides. The tip sits beside its column inside the chart's own box, never over the map, and is the
+ * chart's live region, so a screen reader reads the values too. Any chart can join with `.trend-plot[data-tips]`, a
+ * `.trend-tip` and `.trend-hit` rects carrying `data-tip` (lines of text): the projection of Administrative Area does.
+ */
+export function wireTrendTips(doc = globalThis.document) {
+  if (!doc?.addEventListener || doc.__citymeterTrendTips) return false;
+  doc.__citymeterTrendTips = true;
+  const plotOf = node => node?.closest?.('.trend-plot[data-tips]') || null;
+  const activeOf = plot => plot.querySelector('.trend-hit[data-active]');
+  const clear = plot => { plot.querySelector('.trend-tip-body')?.replaceChildren(); activeOf(plot)?.removeAttribute('data-active'); };
+  const show = (plot, hit) => {
+    const tip = plot.querySelector('.trend-tip'), body = tip?.firstElementChild, svg = plot.querySelector('svg');
+    if (!hit || !body || !svg) return;
+    if (activeOf(plot) !== hit) { activeOf(plot)?.removeAttribute('data-active'); hit.setAttribute('data-active', ''); }
+    body.replaceChildren(...String(hit.getAttribute('data-tip') || '').split('\n').map((text, i) => {
+      const line = doc.createElement(i ? 'span' : 'strong');
+      line.textContent = text;
+      return line;
+    }));
+    const box = svg.getBoundingClientRect(), cell = hit.getBoundingClientRect(), width = body.offsetWidth, gap = 8;
+    let x = cell.right - box.left + gap;
+    if (x + width > box.width) x = cell.left - box.left - gap - width;
+    tip.style.translate = `${Math.round(Math.max(0, Math.min(x, box.width - width)))}px 0`;
+  };
+  doc.addEventListener('pointermove', event => {
+    if (event.pointerType === 'touch') return;
+    const hit = event.target?.closest?.('.trend-hit'), plot = plotOf(hit);
+    if (plot && activeOf(plot) !== hit) show(plot, hit);
+  });
+  doc.addEventListener('pointerout', event => {
+    if (event.pointerType === 'touch') return;
+    const plot = plotOf(event.target);
+    if (plot && !plot.contains(event.relatedTarget) && doc.activeElement !== plot) clear(plot);
+  });
+  doc.addEventListener('click', event => {
+    const hit = event.target?.closest?.('.trend-hit'), plot = plotOf(hit);
+    for (const other of doc.querySelectorAll('.trend-plot[data-tips]')) if (other !== plot && activeOf(other)) clear(other);
+    if (plot) show(plot, hit);
+  });
+  // capture, so a key the chart uses never also reaches the page's own shortcuts (Escape goes up a level in some demos)
+  doc.addEventListener('keydown', event => {
+    const plot = event.target;
+    if (!plot?.matches?.('.trend-plot[data-tips]')) return;
+    if (event.key === 'Escape') {
+      if (!activeOf(plot)) return;
+      clear(plot);
+      event.stopPropagation();
+      return;
+    }
+    const hits = [...plot.querySelectorAll('.trend-hit')], now = hits.indexOf(activeOf(plot));
+    const next = {ArrowLeft: now < 0 ? hits.length - 1 : now - 1, ArrowRight: now < 0 ? hits.length - 1 : now + 1, Home: 0, End: hits.length - 1}[event.key];
+    if (next === undefined || !hits.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    show(plot, hits[Math.max(0, Math.min(hits.length - 1, next))]);
+  }, true);
+  doc.addEventListener('focusin', event => {
+    const plot = event.target;
+    if (plot?.matches?.('.trend-plot[data-tips]') && !activeOf(plot)) show(plot, [...plot.querySelectorAll('.trend-hit')].at(-1));
+  });
+  doc.addEventListener('focusout', event => {
+    if (event.target?.matches?.('.trend-plot[data-tips]')) clear(event.target);
+  });
+  return true;
+}
+if (typeof document !== 'undefined') wireTrendTips(document);
 
 /**
  * The whole panel in the order of the module's layout: the question, the sentence, the chart, the badge, the source
