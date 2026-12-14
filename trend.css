@@ -3,17 +3,39 @@
    Colour: the theme's tokens only — landometer-series-10-v8 (`--series-N-ink` for lines and edges, `--series-N-fill`
    for bars, DATAVIZ-05) and the EVID-05 tokens of assets/theme.css; this file writes no colour value and changes no
    data colour with opacity. A series differs by its dash and its marker too, so colour is never the only cue.
-   Place: nothing here is positioned or stacked; the demo puts the panel in its own panel, sheet or bottom strip,
-   never over the map. Size: no text under the caption role (0.75rem); every control is a 44 px capsule (CTRL-01). */
+   Place: nothing here is positioned; the demo puts the panel in its own panel, sheet or bottom strip, never over the
+   map. The tip of a column (0.7.3) shares the chart's own grid cell and has no size of its own, so it is drawn over the
+   chart without moving anything. Size: no text under the caption role (0.75rem); every control is a 44 px capsule
+   (CTRL-01). */
 
 .trend { display: grid; gap: 10px; min-width: 0; color: var(--text-primary); }
 .trend-question { margin: 0; font-size: .75rem; font-weight: 600; letter-spacing: .04em; color: var(--text-secondary); }
 .trend-summary { margin: 0; font-size: .9375rem; line-height: 1.6; overflow-wrap: anywhere; }
 
 .trend-figure { margin: 0; display: grid; gap: 6px; min-width: 0; }
-.trend-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; row-gap: 2px; min-width: 0; }
-.trend-y { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; font: 400 .75rem/1.2 var(--font-mono, monospace); font-variant-numeric: tabular-nums; color: var(--text-metadata); text-align: right; }
+.trend-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; row-gap: 2px; min-width: 0; padding-block-start: 4px; border-radius: 6px; }
+.trend-plot:focus-visible { outline: 2px solid var(--interaction-focus-ring); outline-offset: 4px; }
+/* every piece has its cell: the tip shares the chart's, so nothing is placed by the order it comes in */
+.trend-plot > .trend-y { grid-column: 1; grid-row: 1; }
+.trend-plot > .trend-svg { grid-column: 2; grid-row: 1; }
+.trend-plot > .trend-x { grid-column: 2; grid-row: 2; }
+/* 0.7.3: round values on hairlines; gaps grow in proportion to the distance between lines and a label has no height,
+   so each label sits on its line at any width and the labels never set the chart's height. The labels are the caption
+   size in the page's own font with even-width digits, like the dates under the chart (a mono face would set ล้าน apart
+   and widen the axis); the chart box keeps 4 px above its top line for the half of that line's label. */
+.trend-y { display: flex; flex-direction: column; min-width: 0; font-size: .75rem; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--text-metadata); text-align: right; }
+.trend-gap { flex: 0 1 0; min-block-size: 0; }
+.trend-tick { flex: 0 0 0; min-block-size: 0; overflow: visible; white-space: nowrap; }
+.trend-tick > span { display: block; translate: 0 -50%; }
 .trend-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.trend-grid line { stroke: var(--border-hairline); stroke-width: 1; vector-effect: non-scaling-stroke; }
+/* 0.7.3: one column per period for a pointer, a tap or the arrow keys; the one read is outlined, never tinted */
+.trend-hit { fill: none; pointer-events: all; }
+.trend-hit[data-active] { stroke: var(--text-secondary); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.trend-plot > .trend-tip { grid-column: 2; grid-row: 1; align-self: start; justify-self: start; inline-size: 0; block-size: 0; overflow: visible; pointer-events: none; }
+.trend-tip-body { display: grid; gap: 2px; inline-size: max-content; max-inline-size: 16em; margin-block-start: 4px; padding: 6px 8px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--surface-raised); color: var(--text-primary); font-size: .8125rem; line-height: 1.35; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.trend-tip-body:empty { display: none; }
+.trend-tip-body strong { font-weight: 600; }
 .trend-x { grid-column: 2; display: flex; justify-content: space-between; gap: 8px; font-size: .75rem; line-height: 1.4; color: var(--text-metadata); }
 .trend-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: .75rem; line-height: 1.5; color: var(--text-secondary); }
 .trend-legend li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }

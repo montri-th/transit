@@ -1,7 +1,7 @@
 /**
  * citymeter-shell — the shared code of the CityMETER demos (js/shell/): navigation (0.1.0), the map modules (0.2.0),
  * the header (0.3.0), the subdistrict, local-unit and locale levels (0.4.0, 0.4.1), a zone a dataset defines itself
- * (0.4.2), networks (0.4.3), the page language (0.5.0, words in context 0.5.1, cut titles 0.5.2, Pharmacy and Restaurants in English 0.5.3), a demo kept inside another repository (0.5.4: Industrial Estate) and time (0.7.0: the period on view `t` in the address, the trend panel js/shell/trend.js with trend.css; 0.7.2: a stock read by its 12-month averages, a break's definition in English, bars inside their slots). This file is the same in every repository that carries the shell: the files must match
+ * (0.4.2), networks (0.4.3), the page language (0.5.0, words in context 0.5.1, cut titles 0.5.2, Pharmacy and Restaurants in English 0.5.3), a demo kept inside another repository (0.5.4: Industrial Estate) and time (0.7.0: the period on view `t` in the address, the trend panel js/shell/trend.js with trend.css; 0.7.2: a stock read by its 12-month averages, a break's definition in English, bars inside their slots; 0.7.3: a vertical axis of round values on hairlines and each period's values on a pointer, a tap or the arrow keys). This file is the same in every repository that carries the shell: the files must match
  * js/shell/manifest.json byte for byte (and so must the files it lists under `shared`), and the navigation modules
  * must keep the contract of demo-platform-review §5.2–5.3 (address grammar, history, breadcrumb, tab title). The map
  * modules keep their own tests in each repository (tests/camera.test.js, tests/terrain.test.js …); the launch card
@@ -21,7 +21,7 @@ import {demoHref, currentDemo, pickerList, placeLevel, hubHref, languageLink, up
 import {NAV_ICON_CONTRACT, CONTROL_GLYPHS, CONTROL_ICON_CONTRACT, keepScore, planToolbar, PHONE_QUERY as TOOLBAR_PHONE_QUERY} from '../js/shell/navigation.js';
 import {pageLanguage, languageHref, translate, translateIn, registerDictionary, registerNames, keepThai, englishDate, cutName, LANG} from '../js/shell/i18n.js';
 import {direction, directionLabel, countsText, reasonText, summaryText, badgeHtml, chipsOf, chipsHtml, tableHtml, chartHtml, panelHtml, sourceHtml, seriesOf,
-  windowOf, cellText, pctText, compactText, periodLabel, dateLabel, shiftPeriod, TREND_SCHEMA} from '../js/shell/trend.js';
+  windowOf, cellText, pctText, compactText, periodLabel, dateLabel, shiftPeriod, TREND_SCHEMA, niceTicks, tickLabels, wireTrendTips, unitFor} from '../js/shell/trend.js';
 
 const SHELL = new URL('../js/shell/', import.meta.url);
 const sha256 = buf => createHash('sha256').update(buf).digest('hex');
@@ -1134,4 +1134,107 @@ test('trend: every bar stands inside the chart, however few periods there are �
   });
   inside(chartHtml(flows, 'UTI', {nameOf}), 'S3 ทั้งหมด');
   inside(chartHtml(flows, 'UTI', {nameOf, chip: '1y'}), 'S3 1 ปี');
+});
+
+// ---- 0.7.3: the vertical axis and the values of each period -------------------------------------------------------------
+
+test('trend: the axis takes at most four round values that cover the data; bars keep 0, counts never take a fractional step (0.7.3)', () => {
+  const cases = [
+    [[0, 2381, {zero: true, integer: true}], [0, 1000, 2000, 3000]],
+    [[97.6, 101.3], [96, 98, 100, 102]],
+    [[-127, 206, {zero: true, integer: true}], [-200, 0, 200, 400]],
+    [[1686355, 1757961, {integer: true}], [1650000, 1700000, 1750000, 1800000]],
+    [[0, 5, {zero: true, integer: true}], [0, 2, 4, 6]],
+    [[0, 1, {zero: true, integer: true}], [0, 1]],
+    [[0, 0, {zero: true, integer: true}], [0, 1]],
+  ];
+  for (const [[lo, hi, opts], want] of cases) {
+    const t = niceTicks(lo, hi, opts);
+    assert.deepEqual(t.values, want, `${lo}…${hi}`);
+    assert.ok(t.values.length <= 4 && t.lo <= Math.min(lo, hi) && t.hi >= Math.max(lo, hi));
+    assert.ok([1, 2, 2.5, 5].includes(Number((t.step / 10 ** Math.floor(Math.log10(t.step))).toFixed(6))), `round step ${t.step}`);
+  }
+  assert.deepEqual(tickLabels([0, 1000, 2000, 3000], 1000), ['0', '1,000', '2,000', '3,000']);
+  assert.deepEqual(tickLabels([1650000, 1700000, 1750000, 1800000], 50000), ['1.65 ล้าน', '1.70 ล้าน', '1.75 ล้าน', '1.80 ล้าน']);
+  assert.deepEqual(tickLabels([0, 2000000, 4000000, 6000000], 2000000, 'en'), ['0', '2M', '4M', '6M']);
+  assert.deepEqual(tickLabels([-200, 0, 200, 400], 200), ['−200', '0', '200', '400'], 'a true minus sign');
+  assert.deepEqual(tickLabels([97.5, 100, 102.5, 105], 2.5), ['97.5', '100.0', '102.5', '105.0'], 'one format for every label of an axis');
+});
+
+test('trend: every chart but events carries its axis labels on its hairlines, in the order of the lines, at no height of their own (0.7.3)', () => {
+  const kinds = {line: visitorsDoc(), bars: visitorsDoc(undefined, {display: {chart: 'bars', transform: 'none', table: true}}),
+    season: visitorsDoc(undefined, {display: {chart: 'season', transform: 'none', table: true}})};
+  for (const [kind, doc] of Object.entries(kinds)) {
+    const html = chartHtml(doc, 'BKK', {nameOf});
+    const axis = html.match(/<div class="trend-y" aria-hidden="true">([\s\S]*?)<\/div>/)[1];
+    const labels = [...axis.matchAll(/<span class="trend-tick"><span>([^<]*)<\/span><\/span>/g)].map(m => m[1]);
+    const gaps = [...axis.matchAll(/<span class="trend-gap" style="flex-grow:([\d.]+)"><\/span>/g)].map(m => Number(m[1]));
+    assert.ok(labels.length >= 2 && labels.length <= 4, `${kind}: ${labels}`);
+    assert.equal(gaps.length, labels.length + 1, kind);
+    assert.ok(Math.abs(gaps.reduce((a, b) => a + b, 0) - 180) < 0.05, `${kind}: the gaps span the chart's height`);
+    const svg = html.match(/<svg class="trend-svg"[\s\S]*?<\/svg>/)[0];
+    const lines = [...svg.matchAll(/<g class="trend-grid">([\s\S]*?)<\/g>/g)].map(m => (m[1].match(/<line /g) || []).length)[0];
+    assert.equal(lines + (kind === 'line' ? 0 : 1), labels.length, `${kind}: a hairline per label (bars draw 0 as their axis)`);
+    const values = labels.map(t => Number(t.replace(/,/g, '').replace('−', '-').replace(' ล้าน', 'e6')));
+    assert.ok(values.every((v, i) => i === 0 || v < values[i - 1]), `${kind}: top to bottom, largest first: ${labels}`);
+    if (kind !== 'line') assert.equal(labels.at(-1), '0', `${kind} starts at 0`);
+  }
+  const events = visitorsDoc(undefined, {display: {chart: 'events', transform: 'none', table: true}});
+  assert.match(chartHtml(events, 'BKK', {nameOf}), /<div class="trend-y" aria-hidden="true"><\/div>/, 'event lanes have no value axis');
+});
+
+test('trend: each period of the window is one column whose tip reads its period, its value with the unit and its state — never 0 for missing (0.7.3)', () => {
+  const tipsOf = html => [...html.matchAll(/<rect class="trend-hit" x="([\d.]+)" y="0" width="([\d.]+)" height="180" data-tip="([^"]*)"\/>/g)]
+    .map(m => ({x: Number(m[1]), w: Number(m[2]), lines: m[3].replace(/&#39;/g, "'").replace(/&amp;/g, '&').split('\n')}));
+  const doc = visitorsDoc(undefined, {display: {chart: 'bars', transform: 'none', table: true}});
+  doc.areas.BKK[3] = [doc.areas.BKK[3][0], null, 'no_data'];
+  doc.areas.BKK[5] = [doc.areas.BKK[5][0], 0, 'measured_zero'];
+  const tips = tipsOf(chartHtml(doc, 'BKK', {nameOf}));
+  assert.equal(tips.length, 24, 'one column per month of the window');
+  assert.equal(tips[0].x, 0, 'the first column reaches the left edge');
+  assert.ok(Math.abs(tips.at(-1).x + tips.at(-1).w - 600) < 0.11, 'the last column reaches the right edge');
+  assert.ok(tips.every((t, i) => i === 0 || Math.abs(tips[i - 1].x + tips[i - 1].w - t.x) < 0.11), 'columns tile the chart');
+  assert.deepEqual(tips[0].lines, ['พ.ย. 2567', '4,990,842 คน-ครั้ง']);
+  assert.deepEqual(tips[3].lines, ['ก.พ. 2568', 'ไม่มีข้อมูล'], 'missing is named, never 0');
+  assert.deepEqual(tips[5].lines, ['เม.ย. 2568', '0 คน-ครั้ง'], 'a measured zero is 0');
+  assert.deepEqual(tips.at(-1).lines, ['ต.ค. 2569 · เบื้องต้น', '5,070,255 คน-ครั้ง']);
+  assert.deepEqual(tipsOf(chartHtml(doc, 'BKK', {nameOf, lang: 'en'})).at(-1).lines, ['Oct 2026 · preliminary', '5,070,255 visits']);
+  doc.areas.BKK[7] = [doc.areas.BKK[7][0], 1, 'measured'];
+  assert.deepEqual(tipsOf(chartHtml(doc, 'BKK', {nameOf, lang: 'en'}))[7].lines, ['Jun 2025', '1 visit'], 'one in English is singular');
+  assert.deepEqual(tipsOf(chartHtml(doc, 'BKK', {nameOf}))[7].lines, ['มิ.ย. 2568', '1 คน-ครั้ง'], 'Thai has no plural');
+  assert.deepEqual(['factories', 'businesses', 'branches', 'people', 'head offices', 'vehicle passages', 'million baht', 'km', '%'].map(u => unitFor(-1, u, 'en')),
+    ['factory', 'business', 'branch', 'person', 'head office', 'vehicle passage', 'million baht', 'km', '%']);
+  assert.equal(unitFor(2, 'factories', 'en'), 'factories');
+
+  const yearly = tipsOf(chartHtml(trendDoc(), 'KKN/D/4018', {nameOf}));
+  assert.equal(yearly.length, 11);
+  assert.match(yearly.at(-1).lines.join(' | '), /^2569 \| อ\.ชนบท [\d,]+ คน · ดัชนี [\d.]+ \| จ\.ขอนแก่น [\d,]+ คน · ดัชนี [\d.]+ \| ทั้งประเทศ [\d,]+ คน · ดัชนี [\d.]+$/, 'a line names each area and its index');
+
+  const season = visitorsDoc(undefined, {display: {chart: 'season', transform: 'none', table: true}});
+  const months = tipsOf(chartHtml(season, 'BKK', {nameOf}));
+  assert.equal(months.length, 12);
+  assert.deepEqual(months.at(-1).lines, ['ต.ค. 2569 · เบื้องต้น', '5,070,255 คน-ครั้ง', 'ต.ค. 2568 5,256,980 คน-ครั้ง'], 'a season month reads its month a year earlier too');
+
+  const panel = panelHtml(doc, 'BKK', {nameOf});
+  assert.match(panel, /<div class="trend-plot" data-tips tabindex="0" role="group" aria-label="ค่ารายช่วงเวลา: ชี้หรือแตะที่กราฟ หรือกดลูกศรซ้ายขวา">/);
+  assert.match(panel, /<div class="trend-tip" role="status" aria-live="polite"><div class="trend-tip-body"><\/div><\/div>/, 'the tip is the live region, empty until read');
+  assert.match(panelHtml(doc, 'BKK', {nameOf, lang: 'en'}), /aria-label="Values by period: point at the chart, tap it, or press the left and right arrows"/);
+});
+
+test('trend: the tips are wired once per page and never in a test without a page; the tip takes no room and the read column is outlined (0.7.3)', () => {
+  assert.equal(wireTrendTips(undefined), false, 'no document, nothing to wire');
+  assert.equal(wireTrendTips({}), false, 'not a document');
+  const calls = [];
+  const fake = {addEventListener: (type, fn, capture) => calls.push([type, Boolean(capture)])};
+  assert.equal(wireTrendTips(fake), true);
+  assert.equal(wireTrendTips(fake), false, 'once per page');
+  assert.deepEqual(calls.map(c => c[0]).sort(), ['click', 'focusin', 'focusout', 'keydown', 'pointermove', 'pointerout']);
+  assert.ok(calls.find(c => c[0] === 'keydown')[1], 'keys are caught before the page shortcuts (Escape goes up a level in some demos)');
+  const css = readFileSync(new URL('../trend.css', import.meta.url), 'utf8');
+  assert.match(css, /\.trend-plot > \.trend-tip \{ grid-column: 2; grid-row: 1; align-self: start; justify-self: start; inline-size: 0; block-size: 0; overflow: visible; pointer-events: none; \}/, 'the tip shares the chart cell and has no size: nothing moves');
+  assert.match(css, /\.trend-tip-body:empty \{ display: none; \}/);
+  assert.match(css, /\.trend-tick \{ flex: 0 0 0; min-block-size: 0;/, 'an axis label has no height');
+  assert.match(css, /\.trend-hit\[data-active\] \{ stroke: var\(--text-secondary\);[^}]*\}/);
+  assert.doesNotMatch(css.match(/\.trend-hit\[data-active\] \{[^}]*\}/)[0], /fill/, 'the read column is outlined, never tinted: no data colour changes');
+  assert.match(css, /\.trend-plot:focus-visible \{ outline: 2px solid var\(--interaction-focus-ring\);/, 'a focused chart shows its ring');
 });
