@@ -1,7 +1,9 @@
 /**
  * citymeter-shell · how one figure changed over time, read the same way in every demo (0.7.0, time-series plan TS-02;
  * 0.7.2 a stock read by its averages, a break's definition in English, bars inside their slots; 0.7.3 a vertical axis
- * of round values on hairlines, and every period's values beside its column on a pointer, a tap or the arrow keys).
+ * of round values on hairlines, and every period's values beside its column on a pointer, a tap or the arrow keys;
+ * 0.7.4 a percentage only between two positive values, and the parts of a flow read one by one — P-T36; a pack of
+ * several trend files of one area in one file, `trendFromPack`).
  *
  * Input: a trend file `citymeter-trend/1` (the hub's docs/time-series/trend.schema.json): one measure, its source, the
  * time axis, the boundary, the definition segments and, per area address `at`, rows [period, value, state(, part)].
@@ -14,6 +16,11 @@
  *              read by its 12-month totals, a stock (`measure.stock` true: people in the registry, shops open) by its
  *              12-month averages — never a sum of levels (0.7.2); the change and the counts are the same either way
  *   flat       a change within ±flatPct (2 %) of the first value, read on the figure as printed, is ทรงตัว
+ *   percent    only between two positive values (0.7.4, P-T36): when the first or the last value of a reading is zero or
+ *              negative — a net that changes sign, a count that falls to 0 — the change is said in the measure's own
+ *              unit (“−19 แห่ง”), never as a percentage; the word and the flat test stay the same
+ *   parts      a flow (`measure.parts`: started and closed, registered and dissolved) is read part by part, each with its
+ *              own sentence and badge named by the part (`readings`, 0.7.4); the chart keeps the net line
  *   steadiness ต่อเนื่อง ≥ 80 % of the steps go the way of the whole · เป็นส่วนใหญ่ 60–79 % · ขึ้นลงสลับ < 60 %; the
  *              counts are always printed beside the word
  *   words      เพิ่มขึ้น · ทรงตัว · ลดลง · ข้อมูลยังไม่พอ — never a forecast: nothing is drawn after the last measured
@@ -37,6 +44,13 @@
 import {LANG} from './i18n.js';
 
 export const TREND_SCHEMA = 'citymeter-trend/1';
+/**
+ * A pack: several trend files of one area in one file, `{schema, area, measures, docs: {measure id: citymeter-trend/1}}`
+ * (0.7.4, time-series plan OD-T33 ข — the population files of Administrative Area, one per place instead of five).
+ */
+export const TREND_PACK_SCHEMA = 'citymeter-trend-pack/1';
+/** One measure's trend file out of a pack, or a plain trend file as it is; null when the pack does not hold the measure. */
+export const trendFromPack = (json, id) => (json?.schema === TREND_PACK_SCHEMA ? json.docs?.[id] ?? null : json);
 export const STATES = Object.freeze(['measured', 'measured_zero', 'no_data', 'out_of_scope', 'suppressed', 'not_yet']);
 export const CHIPS = Object.freeze(['1y', '5y', '10y', 'all']);
 /** The series a role takes in landometer-series-10-v8 unless the caller says otherwise: the area, its parent, theirs. */
@@ -176,9 +190,12 @@ export const chipsOf = (doc, at, opts) => CHIPS.filter(chip => windowOf(doc, at,
 
 function settle(out, read, [high, middle]) {
   const delta = read.latest.value - read.base.value;
-  const pct = read.base.value !== 0 ? (delta / Math.abs(read.base.value)) * 100 : null;
-  const state = pct === null ? (delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat')
-    : Math.abs(round1(pct)) <= out.flatPct ? 'flat' : pct > 0 ? 'up' : 'down';
+  // the flat test reads the change against the first value; a percentage is printed only between two positive values
+  // (0.7.4, P-T36): a net that changes sign (7 → −12 is not “−271.4%”) or a value at or below 0 is said in its unit
+  const ratio = read.base.value !== 0 ? (delta / Math.abs(read.base.value)) * 100 : null;
+  const pct = read.base.value > 0 && read.latest.value > 0 ? ratio : null;
+  const state = ratio === null ? (delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat')
+    : Math.abs(round1(ratio)) <= out.flatPct ? 'flat' : ratio > 0 ? 'up' : 'down';
   const same = state === 'up' ? read.steps.up : state === 'down' ? read.steps.down : null;
   const share = same === null || !read.steps.total ? null : (same / read.steps.total) * 100;
   const steady = share === null ? null : share >= high ? 'consistent' : share >= middle ? 'mostly' : 'mixed';
@@ -253,7 +270,7 @@ export function countsText(d, lang = LANG) {
   if (!s || !['up', 'down', 'flat'].includes(d.state)) return '';
   const e = en(lang);
   if (d.grain === 'month') {
-    const higher = d.state === 'up' || (d.state === 'flat' && (d.pct ?? 0) >= 0);
+    const higher = d.state === 'up' || (d.state === 'flat' && (d.delta ?? 0) >= 0);
     const n = higher ? s.up : s.down;
     return e ? `${higher ? 'above' : 'below'} the same month a year earlier in ${n} of ${s.total} months`
       : `${higher ? 'สูงกว่า' : 'ต่ำกว่า'}เดือนเดียวกันของปีก่อน ${n} ใน ${s.total} เดือน`;
@@ -261,7 +278,7 @@ export function countsText(d, lang = LANG) {
   if (d.state === 'up') return e ? `up in ${s.up} of ${s.total} years` : `เพิ่มขึ้น ${s.up} ใน ${s.total} ปี`;
   if (d.state === 'down') return e ? `down in ${s.down} of ${s.total} years` : `ลดลง ${s.down} ใน ${s.total} ปี`;
   const ways = [[e ? 'down' : 'ลดลง', s.down], [e ? 'up' : 'เพิ่ม', s.up]];
-  if ((d.pct ?? 0) >= 0) ways.reverse();
+  if ((d.delta ?? 0) >= 0) ways.reverse();
   if (s.equal) ways.push([e ? 'unchanged' : 'เท่าเดิม', s.equal]);
   return ways.map(([word, n]) => `${word} ${n}`).join(' · ');
 }
@@ -292,9 +309,11 @@ export function summaryText(doc, at, {chip = 'all', part, lang = LANG, nameOf = 
   const d = direction(doc, at, {chip, part});
   if (d.state === 'none') return `${head}: ${latest}`;
   if (d.state === 'insufficient') return `${head}: ${e ? 'latest' : 'ล่าสุด'} ${latest} · ${directionLabel(d, lang)}: ${reasonText(d, lang)}`;
+  const changeOf = r => (Number.isFinite(r.pct) ? pctText(r.pct) : `${deltaText(r.delta, lang)} ${unit}`);
   const p = parent && doc.areas?.[parent] ? direction(doc, parent, {part, span: {start: d.base.start, end: d.latest.end}}) : null;
-  const against = p && Number.isFinite(p.pct) ? (e ? ` · ${nameOf(parent, lang)} over the same ${d.grain === 'month' ? 'months' : 'years'} ${pctText(p.pct)}` : ` · ${nameOf(parent, lang)}ช่วงเดียวกัน ${pctText(p.pct)}`) : '';
-  const change = Number.isFinite(d.pct) ? pctText(d.pct) : deltaText(d.delta, lang);
+  const usable = p && ['up', 'down', 'flat'].includes(p.state) && Number.isFinite(p.delta);
+  const against = usable ? (e ? ` · ${nameOf(parent, lang)} over the same ${d.grain === 'month' ? 'months' : 'years'} ${changeOf(p)}` : ` · ${nameOf(parent, lang)}ช่วงเดียวกัน ${changeOf(p)}`) : '';
+  const change = changeOf(d);
   const word = `${directionLabel(d, lang)}${d.state === 'flat' ? (e ? ` (within ±${d.flatPct}%)` : ` (เกณฑ์ ±${d.flatPct}%)`) : ''}: ${countsText(d, lang)}`;
   if (d.grain === 'year') {
     const measured = e
@@ -320,6 +339,26 @@ export function badgeHtml(d, {lang = LANG} = {}) {
   if (d.state === 'insufficient') return `<p class="trend-badge" data-trend="insufficient"><span class="trend-word">${esc(directionLabel(d, lang))}</span><span class="trend-counts">${esc(reasonText(d, lang))}</span></p>`;
   const figure = Number.isFinite(d.pct) ? pctText(d.pct) : deltaText(d.delta, lang);
   return `<p class="trend-badge" data-trend="${d.state}"><span class="trend-arrow" aria-hidden="true">${ARROW[d.state]}</span><span class="trend-change data-number">${esc(figure)}</span><span class="trend-word">${esc(directionLabel(d, lang))}</span><span class="trend-counts">${esc(countsText(d, lang))}</span></p>`;
+}
+
+/** The parts of a flow (`measure.parts`: started and closed, registered and dissolved), or null for one series. */
+export const partsOf = doc => (Array.isArray(doc?.measure?.parts) && doc.measure.parts.length ? doc.measure.parts : null);
+/** The file as one part names itself, so the part's sentence says “เริ่ม” or “เลิก”, not the whole measure. */
+const asPart = (doc, part) => ({...doc, measure: {...doc.measure, th: part.th ?? doc.measure.th, en: part.en ?? doc.measure.en}});
+
+/**
+ * The sentences and the badges of a panel (0.7.4, P-T36): one of each for a series; for a flow one of each per part,
+ * named by the part, so a net that changes sign is never the reading — the chart keeps the net line. `opts` as for
+ * summaryText; a caller that asks for one `part` gets that part's sentence and badge alone.
+ */
+export function readings(doc, at, opts = {}) {
+  const {lang = LANG, part} = opts;
+  const parts = part ? null : partsOf(doc);
+  if (!parts) return {summary: `<p class="trend-summary">${esc(summaryText(doc, at, opts))}</p>`, badge: badgeHtml(direction(doc, at, opts), {lang})};
+  return {
+    summary: parts.map(p => `<p class="trend-summary" data-part="${esc(p.id)}">${esc(summaryText(asPart(doc, p), at, {...opts, part: p.id}))}</p>`).join(''),
+    badge: `<div class="trend-part-badges">${parts.map(p => `<div class="trend-part-badge" data-part="${esc(p.id)}"><span class="trend-part-name">${esc(en(lang) ? p.en : p.th)}</span>${badgeHtml(direction(doc, at, {...opts, part: p.id}), {lang})}</div>`).join('')}</div>`,
+  };
 }
 
 /** The range chips that fit this area's latest definition; nothing when only one would show, or for the 12 months of a season chart. */
@@ -820,18 +859,19 @@ if (typeof document !== 'undefined') wireTrendTips(document);
 
 /**
  * The whole panel in the order of the module's layout: the question, the sentence, the chart, the badge, the source
- * line, the table behind “ดูเป็นตาราง”, then the range chips. It places nothing over the map: the demo puts it in its
+ * line, the table behind “ดูเป็นตาราง”, then the range chips; a flow has a sentence and a badge per part (0.7.4). It places nothing over the map: the demo puts it in its
  * panel, sheet or bottom strip.
  */
 export function panelHtml(doc, at, opts = {}) {
   const {lang = LANG} = opts;
   const e = en(lang);
   const question = e ? doc.display?.questionEn : doc.display?.question;
+  const read = readings(doc, at, opts);
   return `<section class="trend" data-schema="${TREND_SCHEMA}" data-measure="${esc(doc.measure.id)}" data-scale="${esc(doc.display?.scale || 'landometer-series-10-v8')}">`
     + (question ? `<p class="trend-question">${esc(question)}</p>` : '')
-    + `<p class="trend-summary">${esc(summaryText(doc, at, opts))}</p>`
+    + read.summary
     + chartHtml(doc, at, opts)
-    + badgeHtml(direction(doc, at, opts), {lang})
+    + read.badge
     + sourceHtml(doc, {lang})
     + `<details class="trend-table-fold"><summary>${e ? 'Show as a table' : 'ดูเป็นตาราง'}</summary>${tableHtml(doc, at, opts)}</details>`
     + chipsHtml(doc, at, opts)
