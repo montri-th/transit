@@ -86,6 +86,9 @@
 .trend-change { font: 600 1rem/1.2 var(--font-mono, monospace); font-variant-numeric: tabular-nums; }
 .trend-word { font-weight: 600; }
 .trend-counts { font-size: .8125rem; color: var(--text-secondary); }
+/* a flow reads part by part (0.7.4): one badge per part, named above it */
+.trend-part-badges { display: grid; gap: 8px; }
+.trend-part-name { display: block; margin: 0 0 4px; font-size: .75rem; font-weight: 600; color: var(--text-secondary); }
 
 .trend-source { margin: 0; font-size: .75rem; line-height: 1.5; color: var(--text-metadata); overflow-wrap: anywhere; }
 

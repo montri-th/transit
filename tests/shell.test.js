@@ -21,7 +21,7 @@ import {demoHref, currentDemo, pickerList, placeLevel, hubHref, languageLink, up
 import {NAV_ICON_CONTRACT, CONTROL_GLYPHS, CONTROL_ICON_CONTRACT, keepScore, planToolbar, PHONE_QUERY as TOOLBAR_PHONE_QUERY} from '../js/shell/navigation.js';
 import {pageLanguage, languageHref, translate, translateIn, registerDictionary, registerNames, keepThai, englishDate, cutName, LANG} from '../js/shell/i18n.js';
 import {direction, directionLabel, countsText, reasonText, summaryText, badgeHtml, chipsOf, chipsHtml, tableHtml, chartHtml, panelHtml, sourceHtml, seriesOf,
-  windowOf, cellText, pctText, compactText, periodLabel, dateLabel, shiftPeriod, TREND_SCHEMA, niceTicks, tickLabels, wireTrendTips, unitFor} from '../js/shell/trend.js';
+  windowOf, cellText, pctText, compactText, periodLabel, dateLabel, shiftPeriod, TREND_SCHEMA, niceTicks, tickLabels, wireTrendTips, unitFor, readings, partsOf, trendFromPack, TREND_PACK_SCHEMA} from '../js/shell/trend.js';
 
 const SHELL = new URL('../js/shell/', import.meta.url);
 const sha256 = buf => createHash('sha256').update(buf).digest('hex');
@@ -1237,4 +1237,82 @@ test('trend: the tips are wired once per page and never in a test without a page
   assert.match(css, /\.trend-hit\[data-active\] \{ stroke: var\(--text-secondary\);[^}]*\}/);
   assert.doesNotMatch(css.match(/\.trend-hit\[data-active\] \{[^}]*\}/)[0], /fill/, 'the read column is outlined, never tinted: no data colour changes');
   assert.match(css, /\.trend-plot:focus-visible \{ outline: 2px solid var\(--interaction-focus-ring\);/, 'a focused chart shows its ring');
+});
+
+/* ---------- shell 0.7.4: a percentage only between two positive values; a flow read part by part (P-T36) ---------- */
+
+/** A yearly figure of two years for one area (and its parent), as the net of a flow can be: 0, negative or changing sign. */
+const twoYears = (values, parentValues = null) => ({
+  ...trendDoc(),
+  measure: {id: 'factory-net', th: 'โรงงานสุทธิ', en: 'Net factories', unit: 'แห่ง', unitEn: 'factories', denominator: null, kind: 'S1', additive: true},
+  time: {mode: 'YEAR', grain: 'year', start: '2024', end: '2025', preliminaryFrom: null, calendar: 'gregorian'},
+  segments: [],
+  areas: {UTI: values.map((v, i) => [String(2024 + i), v, stateOf(v)]), ...(parentValues ? {TH: parentValues.map((v, i) => [String(2024 + i), v, stateOf(v)])} : {})},
+  parents: parentValues ? {UTI: 'TH'} : {},
+});
+
+test('trend: a net that changes sign is read in its unit, never as a percentage — 7 → −12 is not “−271.4%” (0.7.4, P-T36)', () => {
+  const doc = twoYears([7, -12]);
+  const d = direction(doc, 'UTI');
+  assert.deepEqual([d.state, d.delta, d.pct], ['down', -19, null]);
+  const sentence = summaryText(doc, 'UTI', {nameOf});
+  assert.equal(sentence, 'จ.อุทัยธานี · โรงงานสุทธิ: −12 แห่งในปี 2568 จาก 7 แห่งในปี 2567 (−19 แห่ง) · ลดลง · ต่อเนื่อง: ลดลง 1 ใน 1 ปี');
+  assert.doesNotMatch(sentence, /%/);
+  assert.match(summaryText(doc, 'UTI', {nameOf, lang: 'en'}), /\(−19 factories\)/);
+  assert.match(badgeHtml(d), /<span class="trend-change data-number">−19<\/span><span class="trend-word">ลดลง · ต่อเนื่อง<\/span>/);
+  // the other two cases of the plan: −607 → 169 people and 62 → −4 factories
+  assert.deepEqual([direction(twoYears([-607, 169]), 'UTI').state, direction(twoYears([-607, 169]), 'UTI').pct, direction(twoYears([62, -4]), 'UTI').delta], ['up', null, -66]);
+});
+
+test('trend: a value at or below 0 takes no percentage either; the word and the flat test stay those of 0.7.3 (0.7.4)', () => {
+  const zero = direction(twoYears([3, 0]), 'UTI');
+  assert.deepEqual([zero.state, zero.delta, zero.pct], ['down', -3, null], 'a count that falls to 0 says −3, not −100.0%');
+  assert.match(summaryText(twoYears([3, 0]), 'UTI', {nameOf}), /\(−3 แห่ง\)/);
+  const negative = direction(twoYears([-1000, -990]), 'UTI');
+  assert.deepEqual([negative.state, negative.pct], ['flat', null], 'within ±2 % of the first value is still ทรงตัว');
+  assert.match(summaryText(twoYears([-1000, -990]), 'UTI', {nameOf}), /\(\+10 แห่ง\) · ทรงตัว \(เกณฑ์ ±2%\): เพิ่ม 1 · ลดลง 0$/);
+  const positive = direction(twoYears([200, 150]), 'UTI');
+  assert.deepEqual([positive.state, pctText(positive.pct)], ['down', '−25.0%'], 'two positive values keep their percentage');
+  // the parent's change over the same years follows the same rule
+  assert.match(summaryText(twoYears([200, 150], [10, -5]), 'UTI', {nameOf}), /\(−25\.0%\) · ทั้งประเทศช่วงเดียวกัน −15 แห่ง · /);
+  assert.match(summaryText(twoYears([200, 150], [100, 80]), 'UTI', {nameOf}), /\(−25\.0%\) · ทั้งประเทศช่วงเดียวกัน −20\.0% · /);
+});
+
+test('trend: a flow is read part by part — a sentence and a badge per part named by it, the chart keeps the net (0.7.4)', () => {
+  const flow = twoYears([0, 0]);
+  flow.measure = {id: 'factory-flows', th: 'โรงงานเริ่มและเลิก', en: 'Factories started and closed', unit: 'แห่ง', unitEn: 'factories', denominator: null, kind: 'S3', additive: true,
+    parts: [{id: 'start', th: 'เริ่ม', en: 'Started', sign: 1}, {id: 'cancel', th: 'เลิก', en: 'Closed', sign: -1}]};
+  flow.areas = {UTI: [['2024', 20, 'measured', 'start'], ['2024', 13, 'measured', 'cancel'], ['2025', 10, 'measured', 'start'], ['2025', 22, 'measured', 'cancel']]};
+  flow.display = {...flow.display, chart: 'inout'};
+  assert.deepEqual(partsOf(flow).map(p => p.id), ['start', 'cancel']);
+  assert.equal(partsOf(trendDoc()), null);
+  const read = readings(flow, 'UTI', {nameOf});
+  assert.deepEqual([...read.summary.matchAll(/<p class="trend-summary" data-part="(\w+)">([^<]+)<\/p>/g)].map(m => [m[1], m[2]]), [
+    ['start', 'จ.อุทัยธานี · เริ่ม: 10 แห่งในปี 2568 จาก 20 แห่งในปี 2567 (−50.0%) · ลดลง · ต่อเนื่อง: ลดลง 1 ใน 1 ปี'],
+    ['cancel', 'จ.อุทัยธานี · เลิก: 22 แห่งในปี 2568 จาก 13 แห่งในปี 2567 (+69.2%) · เพิ่มขึ้น · ต่อเนื่อง: เพิ่มขึ้น 1 ใน 1 ปี'],
+  ]);
+  assert.deepEqual([...read.badge.matchAll(/data-part="(\w+)"><span class="trend-part-name">([^<]+)<\/span><p class="trend-badge" data-trend="(\w+)"/g)].map(m => m.slice(1)), [['start', 'เริ่ม', 'down'], ['cancel', 'เลิก', 'up']]);
+  assert.match(readings(flow, 'UTI', {nameOf, lang: 'en'}).badge, /<span class="trend-part-name">Started<\/span>/);
+  const panel = panelHtml(flow, 'UTI', {nameOf});
+  assert.doesNotMatch(panel, /<p class="trend-summary"[^>]*>[^<]*\(สุทธิ\)/, 'the net is never the sentence of a flow');
+  assert.match(panel, /aria-label="จ\.อุทัยธานี · โรงงานเริ่มและเลิก \(สุทธิ\): −12 แห่งในปี 2568 จาก 7 แห่งในปี 2567 \(−19 แห่ง\)/, 'the chart, which draws the net, names it in its unit');
+  assert.match(panel, /data-chart="inout"/);
+  assert.equal(readings(flow, 'UTI', {nameOf, part: 'start'}).summary, `<p class="trend-summary">${summaryText(flow, 'UTI', {nameOf, part: 'start'})}</p>`, 'one part asked for is that part alone');
+  // a series reads exactly as before
+  const series = readings(trendDoc(), 'KKN/D/4018', {nameOf});
+  assert.equal(series.summary, `<p class="trend-summary">${summaryText(trendDoc(), 'KKN/D/4018', {nameOf})}</p>`);
+  assert.equal(series.badge, badgeHtml(direction(trendDoc(), 'KKN/D/4018')));
+  const css = readFileSync(new URL('../trend.css', import.meta.url), 'utf8');
+  assert.match(css, /\.trend-part-badges \{ display: grid; gap: 8px; \}/);
+});
+
+test('trend: a pack holds several trend files of one area; a reader takes its measure out, a plain file passes as it is (0.7.4)', () => {
+  const doc = trendDoc();
+  const pack = {schema: TREND_PACK_SCHEMA, area: 'KKN', measures: ['students-obec', 'visitors'], docs: {'students-obec': doc, visitors: visitorsDoc()}};
+  assert.equal(TREND_PACK_SCHEMA, 'citymeter-trend-pack/1');
+  assert.equal(trendFromPack(pack, 'students-obec'), doc);
+  assert.equal(trendFromPack(pack, 'visitors').measure.id, 'visitors');
+  assert.equal(trendFromPack(pack, 'population'), null, 'a measure the pack does not hold');
+  assert.equal(trendFromPack(doc, 'students-obec'), doc, 'a plain trend file is itself');
+  assert.equal(trendFromPack(null, 'x'), null);
 });
