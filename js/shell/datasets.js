@@ -30,11 +30,14 @@
  * `en: true` marks a demo whose pages declare English (0.5.0: Office; 0.5.1: Hotel, Hospital; 0.5.2: School, Government
  * Office, Factory; 0.5.3: Pharmacy, Restaurants; 0.5.4: Industrial Estate; 0.6.1: University; 0.6.2: Commercial
  * District; 0.6.3: Housing Estate; 0.6.4: Shopping Center; 0.6.6: Tourism; 0.6.7: Administrative Area; 0.6.8: Road;
- * 0.6.9: Optical Shops; 0.6.10: Tourist Destination, renamed from Tourism; 0.6.11: Company; 0.7.5: Population): from an English page
- * its link carries lang=en.
+ * 0.6.9: Optical Shops; 0.6.10: Tourist Destination, renamed from Tourism; 0.6.11: Company; 0.7.5: Population; 0.7.6: Land
+ * Expropriation): from an English page its link carries lang=en.
  * Population (montri-th/population: registered people by month, age and sex for Thailand, provinces, districts and
  * subdistricts; its registry row research.TH.population-registry-office has no dataset_group yet, read 2026-12-12) joins in
  * 0.7.5, 2026-12-18, in Living as the time-series plan proposes for it (TS-72), with the owner's approval of the release.
+ * Land Expropriation (registry research.TH.land_expropriation, group Land, read 2026-12-23; montri-th/landexpropriation:
+ * the survey zones of the expropriation decrees, each drafted line checked against the Royal Gazette's own printed map)
+ * joins in 0.7.6, 2026-12-23, in Land, at the owner's request.
  * Names are the English names the demos show in their header (live 2026-11-08), except Shopping Center, whose header
  * reads ศูนย์การค้า (“Shopping centers” in English since its 0.7.0). Change this list only when the registry or a demo changes, in every
  * repository at once.
@@ -49,6 +52,7 @@ export const DEMOS = Object.freeze([
   {path: 'hotel', name: 'Hotel', group: 'Land', at: true, en: true},
   {path: 'housingestate', name: 'Housing Estate', group: 'Land', at: true, en: true},
   {path: 'industrialestate', pages: 'factory/industrialestate', name: 'Industrial Estate', group: 'Land', at: true, en: true},
+  {path: 'landexpropriation', name: 'Land Expropriation', group: 'Land', at: true, en: true},
   {path: 'office', name: 'Office', group: 'Land', at: true, en: true},
   {path: 'shoppingcenter', name: 'Shopping Center', group: 'Land', at: true, en: true},
   {path: 'administrativearea', name: 'Administrative Area', group: 'Location', at: true, en: true},
