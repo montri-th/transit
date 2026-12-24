@@ -31,13 +31,25 @@
  * Office, Factory; 0.5.3: Pharmacy, Restaurants; 0.5.4: Industrial Estate; 0.6.1: University; 0.6.2: Commercial
  * District; 0.6.3: Housing Estate; 0.6.4: Shopping Center; 0.6.6: Tourism; 0.6.7: Administrative Area; 0.6.8: Road;
  * 0.6.9: Optical Shops; 0.6.10: Tourist Destination, renamed from Tourism; 0.6.11: Company; 0.7.5: Population; 0.7.6: Land
- * Expropriation): from an English page its link carries lang=en.
+ * Expropriation; 0.7.7: the fifteen demos that joined that day): from an English page its link carries lang=en.
  * Population (montri-th/population: registered people by month, age and sex for Thailand, provinces, districts and
  * subdistricts; its registry row research.TH.population-registry-office has no dataset_group yet, read 2026-12-12) joins in
  * 0.7.5, 2026-12-18, in Living as the time-series plan proposes for it (TS-72), with the owner's approval of the release.
  * Land Expropriation (registry research.TH.land_expropriation, group Land, read 2026-12-23; montri-th/landexpropriation:
  * the survey zones of the expropriation decrees, each drafted line checked against the Royal Gazette's own printed map)
  * joins in 0.7.6, 2026-12-23, in Land, at the owner's request.
+ * Fifteen demos join in 0.7.7, 2026-12-24, at the owner's request for a demo of every dataset that has a research
+ * master, each in the group the dataset registry gives its row (read 2026-12-24) — Location: Apparel
+ * (research.TH.apparel; montri-th/apparel), Bank (research.TH.bank; montri-th/bank), Beauty Clinic
+ * (research.TH.beauty_clinic; montri-th/beautyclinic), Beauty Stores (research.TH.beauty; montri-th/beautystores),
+ * Car Service (research.TH.car_service; montri-th/carservice), Cinema and Theatre (research.TH.cinema_theatre;
+ * montri-th/cinematheatre), Furniture and DIY (research.TH.furniture; montri-th/furniture), Gold Shops
+ * (research.TH.gold; montri-th/goldshops), Hobby Stores (research.TH.hobby; montri-th/hobbystores), Massage and Spa
+ * (research.TH.massage_spa; montri-th/massagespa), Nail Salon (research.TH.nail; montri-th/nail), Pet
+ * (research.TH.pet; montri-th/pet), Playground (research.TH.playground; montri-th/playground), Salon and Barber
+ * (research.TH.salon_barber; montri-th/salonbarber), Sport Stores (research.TH.sport; montri-th/sportstores). The
+ * fifteen read outlets across Thailand by brand, venue and the central neighbourhood registry, in the format of
+ * Optical Shops; every one is on the shell (`at`) with English pages.
  * Names are the English names the demos show in their header (live 2026-11-08), except Shopping Center, whose header
  * reads ศูนย์การค้า (“Shopping centers” in English since its 0.7.0). Change this list only when the registry or a demo changes, in every
  * repository at once.
@@ -56,16 +68,31 @@ export const DEMOS = Object.freeze([
   {path: 'office', name: 'Office', group: 'Land', at: true, en: true},
   {path: 'shoppingcenter', name: 'Shopping Center', group: 'Land', at: true, en: true},
   {path: 'administrativearea', name: 'Administrative Area', group: 'Location', at: true, en: true},
+  {path: 'apparel', name: 'Apparel', group: 'Location', at: true, en: true},
+  {path: 'bank', name: 'Bank', group: 'Location', at: true, en: true},
+  {path: 'beautyclinic', name: 'Beauty Clinic', group: 'Location', at: true, en: true},
+  {path: 'beautystores', name: 'Beauty Stores', group: 'Location', at: true, en: true},
   {path: 'camera', name: 'Camera Shops', group: 'Location', at: true},
+  {path: 'carservice', name: 'Car Service', group: 'Location', at: true, en: true},
+  {path: 'cinematheatre', name: 'Cinema and Theatre', group: 'Location', at: true, en: true},
   {path: 'commercialdistrict', name: 'Commercial District', group: 'Location', at: true, en: true},
   {path: 'company', name: 'Company', group: 'Location', at: true, en: true},
   {path: 'factory', name: 'Factory', group: 'Location', at: true, en: true},
   {path: 'fitness', name: 'Fitness', group: 'Location', at: true},
+  {path: 'furniture', name: 'Furniture and DIY', group: 'Location', at: true, en: true},
+  {path: 'goldshops', name: 'Gold Shops', group: 'Location', at: true, en: true},
   {path: 'grocery', name: 'Grocery', group: 'Location', at: true},
+  {path: 'hobbystores', name: 'Hobby Stores', group: 'Location', at: true, en: true},
   {path: 'luxurybrands', name: 'Luxury Brands', group: 'Location', at: true},
+  {path: 'massagespa', name: 'Massage and Spa', group: 'Location', at: true, en: true},
+  {path: 'nail', name: 'Nail Salon', group: 'Location', at: true, en: true},
   {path: 'opticalshops', name: 'Optical Shops', group: 'Location', at: true, en: true},
+  {path: 'pet', name: 'Pet', group: 'Location', at: true, en: true},
   {path: 'pharmacy', name: 'Pharmacy', group: 'Location', at: true, en: true},
+  {path: 'playground', name: 'Playground', group: 'Location', at: true, en: true},
   {path: 'restaurant', name: 'Restaurants', group: 'Location', at: true, en: true},
+  {path: 'salonbarber', name: 'Salon and Barber', group: 'Location', at: true, en: true},
+  {path: 'sportstores', name: 'Sport Stores', group: 'Location', at: true, en: true},
   {path: 'touristdestination', name: 'Tourist Destination', group: 'Location', at: true, en: true},
   {path: 'governmentoffice', name: 'Government Office', group: 'Living', at: true, en: true},
   {path: 'hospital', name: 'Hospital', group: 'Living', at: true, en: true},
