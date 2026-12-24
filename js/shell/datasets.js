@@ -31,7 +31,8 @@
  * Office, Factory; 0.5.3: Pharmacy, Restaurants; 0.5.4: Industrial Estate; 0.6.1: University; 0.6.2: Commercial
  * District; 0.6.3: Housing Estate; 0.6.4: Shopping Center; 0.6.6: Tourism; 0.6.7: Administrative Area; 0.6.8: Road;
  * 0.6.9: Optical Shops; 0.6.10: Tourist Destination, renamed from Tourism; 0.6.11: Company; 0.7.5: Population; 0.7.6: Land
- * Expropriation; 0.7.7: the fifteen demos that joined that day): from an English page its link carries lang=en.
+ * Expropriation; 0.7.7: the fifteen demos that joined that day; 0.7.8: the seven that joined that day): from an
+ * English page its link carries lang=en.
  * Population (montri-th/population: registered people by month, age and sex for Thailand, provinces, districts and
  * subdistricts; its registry row research.TH.population-registry-office has no dataset_group yet, read 2026-12-12) joins in
  * 0.7.5, 2026-12-18, in Living as the time-series plan proposes for it (TS-72), with the owner's approval of the release.
@@ -50,6 +51,13 @@
  * (research.TH.salon_barber; montri-th/salonbarber), Sport Stores (research.TH.sport; montri-th/sportstores). The
  * fifteen read outlets across Thailand by brand, venue and the central neighbourhood registry, in the format of
  * Optical Shops; every one is on the shell (`at`) with English pages.
+ * Seven demos join in 0.7.8, 2026-12-25, at the owner's request for a demo of every dataset that has a research
+ * master, each in the group the dataset registry gives its row (read 2026-12-24) — Land: Condominium
+ * (research.TH.condominium; montri-th/condominium), Shophouse for Rent (research.TH.shophouse_for_rent;
+ * montri-th/shophouserent), Shophouse for Sale (research.TH.shophouse_for_sale; montri-th/shophousesale); Location:
+ * Market and Food Court (research.TH.market_food_court; montri-th/marketfoodcourt); Living: Arts and Edutainment
+ * (research.TH.arts_edutainment; montri-th/artsedutainment), Park (research.TH.park; montri-th/park), Temple
+ * (research.TH.temple; montri-th/temple); every one is on the shell (`at`) with English pages.
  * Names are the English names the demos show in their header (live 2026-11-08), except Shopping Center, whose header
  * reads ศูนย์การค้า (“Shopping centers” in English since its 0.7.0). Change this list only when the registry or a demo changes, in every
  * repository at once.
@@ -61,11 +69,14 @@ export const DEMO_ORIGIN = 'https://montri-th.github.io';
 export const GROUPS = Object.freeze(['Land', 'Location', 'Living']);
 
 export const DEMOS = Object.freeze([
+  {path: 'condominium', name: 'Condominium', group: 'Land', at: true, en: true},
   {path: 'hotel', name: 'Hotel', group: 'Land', at: true, en: true},
   {path: 'housingestate', name: 'Housing Estate', group: 'Land', at: true, en: true},
   {path: 'industrialestate', pages: 'factory/industrialestate', name: 'Industrial Estate', group: 'Land', at: true, en: true},
   {path: 'landexpropriation', name: 'Land Expropriation', group: 'Land', at: true, en: true},
   {path: 'office', name: 'Office', group: 'Land', at: true, en: true},
+  {path: 'shophouserent', name: 'Shophouse for Rent', group: 'Land', at: true, en: true},
+  {path: 'shophousesale', name: 'Shophouse for Sale', group: 'Land', at: true, en: true},
   {path: 'shoppingcenter', name: 'Shopping Center', group: 'Land', at: true, en: true},
   {path: 'administrativearea', name: 'Administrative Area', group: 'Location', at: true, en: true},
   {path: 'apparel', name: 'Apparel', group: 'Location', at: true, en: true},
@@ -84,6 +95,7 @@ export const DEMOS = Object.freeze([
   {path: 'grocery', name: 'Grocery', group: 'Location', at: true},
   {path: 'hobbystores', name: 'Hobby Stores', group: 'Location', at: true, en: true},
   {path: 'luxurybrands', name: 'Luxury Brands', group: 'Location', at: true},
+  {path: 'marketfoodcourt', name: 'Market and Food Court', group: 'Location', at: true, en: true},
   {path: 'massagespa', name: 'Massage and Spa', group: 'Location', at: true, en: true},
   {path: 'nail', name: 'Nail Salon', group: 'Location', at: true, en: true},
   {path: 'opticalshops', name: 'Optical Shops', group: 'Location', at: true, en: true},
@@ -94,11 +106,14 @@ export const DEMOS = Object.freeze([
   {path: 'salonbarber', name: 'Salon and Barber', group: 'Location', at: true, en: true},
   {path: 'sportstores', name: 'Sport Stores', group: 'Location', at: true, en: true},
   {path: 'touristdestination', name: 'Tourist Destination', group: 'Location', at: true, en: true},
+  {path: 'artsedutainment', name: 'Arts and Edutainment', group: 'Living', at: true, en: true},
   {path: 'governmentoffice', name: 'Government Office', group: 'Living', at: true, en: true},
   {path: 'hospital', name: 'Hospital', group: 'Living', at: true, en: true},
+  {path: 'park', name: 'Park', group: 'Living', at: true, en: true},
   {path: 'population', name: 'Population', group: 'Living', at: true, en: true},
   {path: 'road', name: 'Road', group: 'Living', at: true, en: true},
   {path: 'school', name: 'School', group: 'Living', at: true, en: true},
+  {path: 'temple', name: 'Temple', group: 'Living', at: true, en: true},
   {path: 'transit', name: 'Transit', group: 'Living', at: true},
   {path: 'university', name: 'University', group: 'Living', at: true, en: true},
 ].map(Object.freeze));

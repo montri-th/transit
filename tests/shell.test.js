@@ -19,6 +19,8 @@ import {terrainChips} from '../js/shell/terrain.js';
 import {DEMOS, GROUPS, demoUrl, demoPath, hubUrl} from '../js/shell/datasets.js';
 import {demoHref, currentDemo, pickerList, placeLevel, hubHref, languageLink, updateLanguageLink, PHONE_QUERY} from '../js/shell/header.js';
 import {NAV_ICON_CONTRACT, CONTROL_GLYPHS, CONTROL_ICON_CONTRACT, keepScore, planToolbar, PHONE_QUERY as TOOLBAR_PHONE_QUERY} from '../js/shell/navigation.js';
+import {installVenueCampus, installSiteCampus, CAMPUS_LAYER, sitesFrom, siteInRing, campusRow, CAMPUS_MIN_ZOOM, SITE_MAX_M} from '../js/shell/venue-campus.js';
+import {lonLatToTile} from '../js/shell/mvt.js';
 import {pageLanguage, languageHref, translate, translateIn, registerDictionary, registerNames, keepThai, englishDate, cutName, LANG} from '../js/shell/i18n.js';
 import {direction, directionLabel, countsText, reasonText, summaryText, badgeHtml, chipsOf, chipsHtml, tableHtml, chartHtml, panelHtml, sourceHtml, seriesOf,
   windowOf, cellText, pctText, compactText, periodLabel, dateLabel, shiftPeriod, TREND_SCHEMA, niceTicks, tickLabels, wireTrendTips, unitFor, readings, partsOf, trendFromPack, TREND_PACK_SCHEMA} from '../js/shell/trend.js';
@@ -264,10 +266,16 @@ test('header: the demo list is one entry per demo, grouped Land · Location · L
   // (research.TH.massage_spa; montri-th/massagespa), Nail Salon (research.TH.nail; montri-th/nail), Pet
   // (research.TH.pet; montri-th/pet), Playground (research.TH.playground; montri-th/playground), Salon and Barber
   // (research.TH.salon_barber; montri-th/salonbarber), Sport Stores (research.TH.sport; montri-th/sportstores).
+  // seven more in 0.7.8 (read 2026-12-24): Land: Condominium (research.TH.condominium; montri-th/condominium),
+  // Shophouse for Rent (research.TH.shophouse_for_rent; montri-th/shophouserent), Shophouse for Sale
+  // (research.TH.shophouse_for_sale; montri-th/shophousesale); Location: Market and Food Court
+  // (research.TH.market_food_court; montri-th/marketfoodcourt); Living: Arts and Edutainment
+  // (research.TH.arts_edutainment; montri-th/artsedutainment), Park (research.TH.park; montri-th/park), Temple
+  // (research.TH.temple; montri-th/temple).
   const inGroup = group => DEMOS.filter(d => d.group === group).map(d => d.path);
-  assert.deepEqual(inGroup('Land'), ['hotel', 'housingestate', 'industrialestate', 'landexpropriation', 'office', 'shoppingcenter']);
-  assert.deepEqual(inGroup('Location'), ['administrativearea', 'apparel', 'bank', 'beautyclinic', 'beautystores', 'camera', 'carservice', 'cinematheatre', 'commercialdistrict', 'company', 'factory', 'fitness', 'furniture', 'goldshops', 'grocery', 'hobbystores', 'luxurybrands', 'massagespa', 'nail', 'opticalshops', 'pet', 'pharmacy', 'playground', 'restaurant', 'salonbarber', 'sportstores', 'touristdestination']);
-  assert.deepEqual(inGroup('Living'), ['governmentoffice', 'hospital', 'population', 'road', 'school', 'transit', 'university']);
+  assert.deepEqual(inGroup('Land'), ['condominium', 'hotel', 'housingestate', 'industrialestate', 'landexpropriation', 'office', 'shophouserent', 'shophousesale', 'shoppingcenter']);
+  assert.deepEqual(inGroup('Location'), ['administrativearea', 'apparel', 'bank', 'beautyclinic', 'beautystores', 'camera', 'carservice', 'cinematheatre', 'commercialdistrict', 'company', 'factory', 'fitness', 'furniture', 'goldshops', 'grocery', 'hobbystores', 'luxurybrands', 'marketfoodcourt', 'massagespa', 'nail', 'opticalshops', 'pet', 'pharmacy', 'playground', 'restaurant', 'salonbarber', 'sportstores', 'touristdestination']);
+  assert.deepEqual(inGroup('Living'), ['artsedutainment', 'governmentoffice', 'hospital', 'park', 'population', 'road', 'school', 'temple', 'transit', 'university']);
   // Industrial Estate lives inside the Factory repository (0.5.4): its GitHub Pages path is factory/industrialestate,
   // its path on the CityMETER Pages site industrialestate; the page is never taken for Factory.
   const estate = DEMOS.find(d => d.path === 'industrialestate');
@@ -464,8 +472,8 @@ test('header: the list ends with all demos on the showcase, in the page language
   assert.match(html, /<p class="dataset-hub"><a class="dataset-link" href="https:\/\/montri-th\.github\.io\/CityMETER\/demos\/\?at=BKK\/D\/1039">ดูเดโมทั้งหมด<\/a><\/p>$/);
   const office = DEMOS.find(d => d.path === 'office'), thai = DEMOS.find(d => !d.en);
   assert.equal(office.en, true, 'Office declares English (0.5.0)');
-  assert.deepEqual(DEMOS.filter(d => d.en).map(d => d.path).sort(), ['administrativearea', 'apparel', 'bank', 'beautyclinic', 'beautystores', 'carservice', 'cinematheatre', 'commercialdistrict', 'company', 'factory', 'furniture', 'goldshops', 'governmentoffice', 'hobbystores', 'hospital', 'hotel', 'housingestate', 'industrialestate', 'landexpropriation', 'massagespa', 'nail', 'office', 'opticalshops', 'pet', 'pharmacy', 'playground', 'population', 'restaurant', 'road', 'salonbarber', 'school', 'shoppingcenter', 'sportstores', 'touristdestination', 'university'],
-    'Hotel and Hospital declare English (0.5.1); School, Government Office and Factory (0.5.2); Pharmacy and Restaurants (0.5.3); Industrial Estate (0.5.4); University (0.6.1); Commercial District (0.6.2); Housing Estate (0.6.3); Shopping Center (0.6.4); Tourism (0.6.6); Administrative Area (0.6.7); Road (0.6.8); Optical Shops (0.6.9); Tourist Destination, renamed from Tourism (0.6.10); Company (0.6.11); Population (0.7.5); Land Expropriation (0.7.6); the fifteen demos of 0.7.7');
+  assert.deepEqual(DEMOS.filter(d => d.en).map(d => d.path).sort(), ['administrativearea', 'apparel', 'artsedutainment', 'bank', 'beautyclinic', 'beautystores', 'carservice', 'cinematheatre', 'commercialdistrict', 'company', 'condominium', 'factory', 'furniture', 'goldshops', 'governmentoffice', 'hobbystores', 'hospital', 'hotel', 'housingestate', 'industrialestate', 'landexpropriation', 'marketfoodcourt', 'massagespa', 'nail', 'office', 'opticalshops', 'park', 'pet', 'pharmacy', 'playground', 'population', 'restaurant', 'road', 'salonbarber', 'school', 'shophouserent', 'shophousesale', 'shoppingcenter', 'sportstores', 'temple', 'touristdestination', 'university'],
+    'Hotel and Hospital declare English (0.5.1); School, Government Office and Factory (0.5.2); Pharmacy and Restaurants (0.5.3); Industrial Estate (0.5.4); University (0.6.1); Commercial District (0.6.2); Housing Estate (0.6.3); Shopping Center (0.6.4); Tourism (0.6.6); Administrative Area (0.6.7); Road (0.6.8); Optical Shops (0.6.9); Tourist Destination, renamed from Tourism (0.6.10); Company (0.6.11); Population (0.7.5); Land Expropriation (0.7.6); the fifteen demos of 0.7.7; the seven demos of 0.7.8');
   assert.equal(demoHref(office, '?at=BKK/D/1039&lang=en', 'en'), 'https://montri-th.github.io/office/?at=BKK/D/1039&lang=en');
   assert.equal(demoHref(thai, '?at=BKK/D/1039&lang=en', 'en'), `https://montri-th.github.io/${thai.path}/?at=BKK/D/1039`, 'a demo without English opens in Thai');
   assert.equal(demoHref(office, '', 'en'), 'https://montri-th.github.io/office/?lang=en');
@@ -1325,4 +1333,133 @@ test('trend: a pack holds several trend files of one area; a reader takes its me
   assert.equal(trendFromPack(pack, 'population'), null, 'a measure the pack does not hold');
   assert.equal(trendFromPack(doc, 'students-obec'), doc, 'a plain trend file is itself');
   assert.equal(trendFromPack(null, 'x'), null);
+});
+
+/* ---------- a venue's whole campus (js/shell/venue-campus.js, 0.7.8) ---------- */
+
+const metre = 1 / 111320;
+/** A square building of `r` metres half-size round a point, as the basemap's `building` layer hands it over. */
+const basemapBuilding = (lon, lat, r = 12, height = 14) => {
+  const dy = r * metre, dx = dy / Math.cos((lat * Math.PI) / 180), t = lonLatToTile(lon, lat, 14);
+  return {id: 1, type: 'Feature', tile: {z: 14, x: t.x, y: t.y}, properties: {render_height: height, render_min_height: 0},
+    geometry: {type: 'Polygon', coordinates: [[[lon - dx, lat - dy], [lon + dx, lat - dy], [lon + dx, lat + dy], [lon - dx, lat + dy], [lon - dx, lat - dy]]]}};
+};
+const MALL = {id: 'SC-1', label: 'Mall One', lon: 100.68, lat: 13.64, province: '', rowIds: ['a', 'b']};
+const SITE = [[100.68, 13.64], [100.6815, 13.6412], [100.6788, 13.6391], [100.6822, 13.6388]];
+/** The calls the module makes on a map: buildings under a view of one square kilometre, at a zoom the test sets. */
+function campusMap(buildings, zoom = 16) {
+  const on = new Map();
+  const map = {zoom, getZoom: () => map.zoom, getSource: () => ({}), getBounds: () => ({contains: ([x, y]) => Math.abs(x - 100.68) < 0.006 && Math.abs(y - 13.64) < 0.006}),
+    querySourceFeatures: () => buildings, on: (type, f) => on.set(type, [...(on.get(type) || []), f]), off() {}, fire: type => (on.get(type) || []).forEach(f => f({}))};
+  return map;
+}
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+/** The same map with the few calls a drawing layer makes. */
+function drawingMap(buildings) {
+  const map = campusMap(buildings), sources = new Map([['openmaptiles', {}]]), layers = new Map();
+  return Object.assign(map, {sources, layers, getSource: id => sources.get(id), addSource: (id, s) => sources.set(id, {...s, setData(d) { this.data = d; }}), removeSource: id => sources.delete(id),
+    addLayer: (l, before) => layers.set(l.id, {...l, before}), getLayer: id => layers.get(id), removeLayer: id => layers.delete(id), setPaintProperty: (id, k, v) => { layers.get(id).paint[k] = v; }});
+}
+/** Install the finder on a map, hand it venues, and return what it found once the map has settled. */
+async function findCampus({buildings, venues = [MALL], files = {}, zoom = 16}) {
+  const asked = [], map = campusMap(buildings, zoom), seen = [];
+  const campus = installVenueCampus(map, {base: 'x/', onChange: r => seen.push(r), fetchJSON: async url => {
+    asked.push(url); const f = files[url.slice(2)]; if (!f) { const e = new Error('404'); e.status = 404; throw e; } return f; }});
+  campus.update({venues}); await wait(20); map.fire('idle'); await wait(230); map.fire('idle'); await wait(200);
+  return {campus, map, asked, seen};
+}
+
+test('campus: a venue with a checked site gives every building of the site, with the venue and its rows on each', async () => {
+  const files = {'venue-sites.json': {sites: {'SC-1': {points: SITE, n: 4, checkedOn: '2026-11-06', url: 'https://example.org/site'}}}, 'building-units/index.json': {provinces: []}};
+  const {campus, asked, seen} = await findCampus({buildings: [...SITE.map(p => basemapBuilding(...p)), basemapBuilding(100.6845, 13.6432)], files});
+  const f = campus.features();
+  assert.equal(f.length, 4, 'the four buildings of the site, not the one next to it');
+  assert.ok(f.every(x => x.properties.render_as === 'extrusion' && x.properties.mall_ids[0] === 'SC-1' && x.properties.outlet_ids.length === 2 && x.properties.venue_names[0] === 'Mall One'));
+  assert.deepEqual(campus.stateOf('SC-1'), {buildings: 4, site: 4, siteId: 'SC-1', fromSite: true, checkedOn: '2026-11-06', url: 'https://example.org/site'});
+  assert.deepEqual(f.map(x => x.properties.match_method).sort(), ['inside', 'site', 'site', 'site'], 'the venue’s own building and the others of its site');
+  // Other rows of the same mall on view: the same buildings, handed over again with their rows.
+  campus.update({venues: [{...MALL, rowIds: ['c']}]}); await wait(200);
+  assert.deepEqual(campus.features()[0].properties.outlet_ids, ['c']);
+  assert.equal(asked.filter(u => u.endsWith('venue-sites.json')).length, 1, 'the site file is read once');
+  assert.equal(seen.at(-1).byVenue.get('SC-1'), 4);
+  // Drawn a little larger and higher than the basemap's own copy; the core the grey layers leave out is a little smaller.
+  const width = ring => Math.max(...ring.map(p => p[0])) - Math.min(...ring.map(p => p[0]));
+  const own = basemapBuilding(...SITE[1]).geometry.coordinates[0], drawn = f.find(x => x.properties.site_point === 2);
+  assert.ok(width(drawn.geometry.coordinates[0]) > width(own) && width(drawn._ring) < width(own));
+  assert.ok(drawn.properties.display_height_m > 14);
+});
+
+test('campus: without a site, or without the site file, the venue is the building its own point stands in — never the nearest one', async () => {
+  const near = basemapBuilding(100.6806, 13.6404);
+  const own = await findCampus({buildings: [basemapBuilding(100.68, 13.64), near], files: {'venue-sites.json': {sites: {}}, 'building-units/index.json': {provinces: []}}});
+  assert.equal(own.campus.features().length, 1); assert.equal(own.campus.stateOf('SC-1').fromSite, false);
+  const failed = await findCampus({buildings: [basemapBuilding(100.68, 13.64), near], files: {}});
+  assert.equal(failed.campus.features().length, 1, 'a site file that does not load leaves the venue on its own building');
+  const none = await findCampus({buildings: [near], files: {'venue-sites.json': {sites: {}}}});
+  assert.equal(none.campus.features().length, 0); assert.equal(none.campus.stateOf('SC-1').buildings, 0, 'no building there is said, not guessed');
+});
+
+test('campus: a shop that names no mall is placed by the building it stands in, and shops of one site share its buildings', async () => {
+  const files = {'venue-sites.json': {sites: {'SC-1': {points: SITE, n: 4}, 'SC-2': {points: [[100.6845, 13.6432]]}}}, 'building-units/index.json': {provinces: []}};
+  const shop = (id, [lon, lat]) => ({id, label: id, lon, lat, province: '', rowIds: [id], locate: true});
+  const {campus, map} = await findCampus({buildings: [...SITE.map(p => basemapBuilding(...p)), basemapBuilding(100.6785, 13.6415)], files,
+    venues: [shop('s1', [100.68003, 13.64002]), shop('s2', SITE[2]), shop('s3', [100.6785, 13.6415]), shop('s4', [100.679, 13.6431])]});
+  map.fire('idle'); await wait(230);
+  const by = id => campus.features().filter(f => f.properties.venue_ids[0] === id);
+  assert.equal(by('s1').length, 4, 'the whole site of the mall the first shop stands in');
+  assert.deepEqual(by('s1')[0].properties.outlet_ids, ['s1', 's2'], 'with both shops of that mall');
+  assert.deepEqual(by('s1')[0].properties.mall_ids, ['SC-1']); assert.equal(by('s2').length, 0, 'not drawn twice');
+  assert.equal(by('s3').length, 1, 'a shop on the street keeps its own building'); assert.deepEqual(by('s3')[0].properties.mall_ids, []);
+  assert.deepEqual([campus.stateOf('s2').siteId, campus.stateOf('s2').buildings, campus.stateOf('s3').siteId, campus.stateOf('s4').buildings], ['SC-1', 4, '', 0]);
+  const ring = basemapBuilding(...SITE[0]).geometry.coordinates[0];
+  assert.equal(siteInRing(ring, new Map([['b', {points: [SITE[0]]}], ['a', {points: [SITE[0]]}]])), 'a', 'two sites with one point each: the smaller id, always the same');
+  assert.equal(siteInRing(ring, new Map([['a', {points: [[100.6803, 13.64]]}]])), '', 'a site point beside the building is not in it');
+});
+
+test('campus: a page without mall buildings of its own draws the site of the open shop, beside the footprint it already shows', async () => {
+  const files = {'venue-sites.json': {sites: {'SC-1': {points: SITE, n: 4, checkedOn: '2026-11-06'}}}, 'building-units/index.json': {provinces: []}};
+  const map = drawingMap([...SITE.map(p => basemapBuilding(...p)), basemapBuilding(100.6785, 13.6415)]), heard = [];
+  const campus = installSiteCampus(map, {base: 'x/', beforeId: 'nothing', colors: () => ({fill: '#123456'}), onChange: r => heard.push(r.features.length),
+    fetchJSON: async url => { const f = files[url.slice(2)]; if (!f) throw new Error('404'); return f; }});
+  const settle = async () => { await wait(20); map.fire('idle'); await wait(230); map.fire('idle'); await wait(230); };
+  const shop = ([lon, lat], more = {}) => ({id: `r${lon}`, lon, lat, province: '', rowIds: ['r'], ...more}), shown = () => map.getSource(CAMPUS_LAYER).data.features;
+  campus.update({places: [shop(SITE[1])]}); await settle();
+  assert.equal(shown().length, 4); assert.equal(campus.features().length, 4); assert.equal(campus.rings().length, 4); assert.equal(heard.at(-1), 4);
+  assert.ok(shown().every(f => !('_ring' in f)), 'the working ring is not handed to the map');
+  assert.equal(map.getLayer(CAMPUS_LAYER).paint['fill-extrusion-color'], '#123456');
+  const before = heard.length;
+  campus.update({places: []}); assert.equal(shown().length, 0, 'closed with the shop'); assert.equal(heard.length, before, 'the page that asks is not called back');
+  campus.update({places: [shop([100.6785, 13.6415])]}); await settle();
+  assert.equal(shown().length, 0, 'a shop in no checked site: the page keeps its own building');
+  campus.update({places: [shop(SITE[0], {id: 'the page’s own id', siteId: 'SC-1'})]}); await settle();
+  assert.equal(shown().length, 4, 'a mall the page knows by another id'); assert.equal(shown()[0].properties.site_id, 'SC-1');
+  // The mall's published footprint stays; the site is known from it, and only the other buildings join.
+  const [w, s, e, n] = [100.6797, 13.6397, 100.6803, 13.6403], footprint = [[w, s], [e, s], [e, n], [w, n], [w, s]];
+  campus.update({places: [shop([100.6801, 13.64], {id: 'hosted', rings: [footprint]})], hosts: [footprint]}); await settle();
+  assert.deepEqual(campus.features().map(f => f.properties.site_point).sort(), [2, 3, 4]);
+  campus.dispose(); assert.equal(map.getLayer(CAMPUS_LAYER), undefined); assert.equal(map.getSource(CAMPUS_LAYER), undefined);
+});
+
+test('campus: another venue’s building stays out of the site, and the building the venue’s own point stands in always stays', async () => {
+  const files = {'venue-sites.json': {sites: {'SC-1': {points: SITE, near: [SITE[2], SITE[0]]}}}, 'building-units/index.json': {provinces: []}};
+  const {campus} = await findCampus({buildings: SITE.map(p => basemapBuilding(...p)), files});
+  assert.deepEqual(campus.features().map(f => f.properties.site_point).sort(), [0, 2, 4], 'the building of the neighbour (site point 3) is left out');
+});
+
+test('campus: nothing is read before a venue is on screen at the zoom buildings are drawn at', async () => {
+  const files = {'venue-sites.json': {sites: {'SC-1': {points: SITE}}}, 'building-units/index.json': {provinces: []}};
+  const far = await findCampus({buildings: SITE.map(p => basemapBuilding(...p)), files, zoom: 11});
+  assert.deepEqual(far.asked, []); assert.equal(far.campus.features().length, 0); assert.equal(far.campus.stateOf('SC-1'), undefined);
+  far.map.zoom = CAMPUS_MIN_ZOOM + 2; far.map.fire('moveend'); await wait(20); far.map.fire('idle'); await wait(230);
+  assert.equal(far.campus.features().length, 4, 'the same venue once the reader comes close');
+  const away = await findCampus({buildings: [], files, venues: [{...MALL, lon: 101.5}]});
+  assert.deepEqual(away.asked, [], 'a venue out of the view asks for nothing');
+});
+
+test('campus: a broken entry of the site file is left out, and a site point far from the venue is not its building', () => {
+  const sites = sitesFrom({sites: {a: {points: [[100, 13], ['x', 1], null]}, b: {points: []}, c: null}});
+  assert.deepEqual([...sites.keys()], ['a']); assert.deepEqual(sites.get('a').points, [[100, 13]]);
+  const row = campusRow(MALL, {points: [[100.6805, 13.6402], [100.69, 13.65]], near: []});
+  assert.deepEqual(row.points, [[100.6805, 13.6402]], `within ${SITE_MAX_M} m of the venue's point`);
+  assert.equal(row.exclude, undefined); assert.equal(campusRow(MALL, null).points, undefined);
 });
