@@ -133,7 +133,6 @@
   /* Scene-only tokens (three.js layer, js/scene.js): translucent white solids on paper,
      like a white architectural model; shadow strength of the soft ground shadow. */
   --scene-solid: #FFFFFF;
-  --scene-context: #FFFFFF;
   --scene-pier: #FFFFFF;
   --scene-line-quiet: #B4BDB7;
   --scene-shadow-opacity: 0.2;
@@ -237,7 +236,6 @@
   --area-label-ink: #F6F7F3;
   --area-label-border: #8D9D99;
   --scene-solid: #C4CECA;
-  --scene-context: #7C8A84;
   --scene-pier: #A6B5B1;
   --scene-line-quiet: #5E6B67;
   --scene-shadow-opacity: 0.45;
