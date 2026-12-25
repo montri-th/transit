@@ -36,7 +36,7 @@ import {renderInsightChart} from './charts.js';
 import {buildPipeline, pipelineSection} from './pipeline.js';
 import {loadMapLibrary, loadThree} from './vendors.js';
 import {installStationPins} from './pins.js';
-import {installRailLines, installOptionalLayers, installAreaLabels} from './map-layers.js';
+import {installRailLines, installOptionalLayers, installAreaLabels, RAIL_LAYERS} from './map-layers.js';
 import {installProvinceLayers, buildProvinceModel, PROVINCE_FILL_MAX_ZOOM, PROVINCE_LABEL_MAX_ZOOM} from './provinces.js';
 import {buildMapStyle, basemapPalette, TILEJSON_URL, MASSING_BEFORE, DATA_FILL_BEFORE} from './map-style.js';
 import {installMassing, outerRings} from './massing.js';
@@ -125,8 +125,8 @@ function saveURL() {
 function scenePalette() {
   return {
     plate: cssVar('--scene-solid', '#FFFFFF'), plateQuiet: cssVar('--basemap-massing-quiet', '#ECEDE8'), building: cssVar('--scene-solid', '#FFFFFF'),
-    context: cssVar('--scene-context', '#FFFFFF'), pier: cssVar('--scene-pier', '#FFFFFF'), lineQuiet: cssVar('--scene-line-quiet', '#B4BDB7'),
-    hover: cssVar('--map-hover-stroke', '#347DA8'), selected: cssVar('--map-selected-stroke', '#176B82'), shadowOpacity: Number(cssVar('--scene-shadow-opacity', '0.2')) || 0.2,
+    pier: cssVar('--scene-pier', '#FFFFFF'), lineQuiet: cssVar('--scene-line-quiet', '#B4BDB7'),
+    hover: cssVar('--map-hover-stroke', '#347DA8'), selected: cssVar('--map-selected-stroke', '#176B82'), open: cssVar('--map-active-layer', '#347DA8'), shadowOpacity: Number(cssVar('--scene-shadow-opacity', '0.2')) || 0.2,
     ground: cssVar('--basemap-ground', '#F1F1EC'), backing: cssVar('--border-emphasis', '#7D877F'),
   };
 }
@@ -631,11 +631,11 @@ function installSpatialLayers() {
   state.provinceLayers = state.provinces?.features?.length ? installProvinceLayers(map, state.provinces, {onSelect: code => selectProvince(code)}) : null;
   state.optional = installOptionalLayers(map, {beforeId: DATA_FILL_BEFORE, onPick: showContextPopup});
   state.rail = installRailLines(map, state.railGeo, {beforeId: MASSING_BEFORE, onSelect: id => selectLine(id, {fromMap: true})});
+  // The buildings stand under the lines: a rail is drawn over what it passes, never behind it.
   state.massing = installMassing(map, {
-    beforeId: MASSING_BEFORE, colors: {quiet: palette.massingQuiet, focus: palette.massingFocus, ground: palette.ground},
+    beforeId: map.getLayer(RAIL_LAYERS.casing) ? RAIL_LAYERS.casing : MASSING_BEFORE, colors: {quiet: palette.massingQuiet, focus: palette.massingFocus, ground: palette.ground},
     tileUrl: t => (state.tileTemplate ? state.tileTemplate.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y) : ''),
-    focusRenderer: state.THREE ? 'external' : 'maplibre',
-    onFeatures: features => { state.contextFeatures = features || []; state.scene?.setContext(features); refitStationRoof(); },
+    onFeatures: features => { state.contextFeatures = features || []; refitStationRoof(); },
     onResult: result => { $('map-status').dataset.massing = `${result.features || 0}`; },
   });
   if (state.THREE) {

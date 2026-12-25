@@ -27,6 +27,8 @@
  * identity colours are supplied per line by the caller (js/lines.js).
  */
 import earcut from './vendor/earcut.js';
+import {LOOK} from './look.js';
+import {lit} from './map-light.js';
 
 export const SCENE_LAYER = 'transit-scene';
 export const ORIGIN = Object.freeze({lng: 100.5231, lat: 13.7367});
@@ -305,21 +307,21 @@ export function rampPath(path, height, {startLow = null, endLow = null, ramp = R
 
 /**
  * Install the scene on a loaded style. `palette` keys: plate, plateQuiet,
- * building, context, pier, lineQuiet, hover, selected, shadowOpacity.
+ * building, pier, lineQuiet, hover, selected, shadowOpacity.
  * Callbacks receive plain hit records {kind: 'station'|'line'|'building', id, lineId?, stationId?}.
  *
  * Content setters:
  *  setLines([{id, color, status, quiet, elevation, parts: [{coords: [[lng, lat]…], elevation}]}])
  *  setStations([{id, lng, lat, role, elevation, bearing, colors: [hex], quiet, status}])
  *  setBuildings(GeoJSON features with properties {height, base, stationId, osm_id})
- *  setContext(GeoJSON features with properties {height, base}) — focus massing, merged, not pickable
  *  setScale({zoom, latitude}) — rebuilds widths in half-zoom buckets
  */
 export function installScene(map, THREE, maplibregl, {beforeId, palette = {}, onHover, onSelect, onCycle, reducedMotion = () => false} = {}) {
-  const colors = {plate: '#FFFFFF', plateQuiet: '#ECEDE8', building: '#FFFFFF', context: '#FFFFFF', pier: '#FFFFFF', lineQuiet: '#B4BDB7', hover: '#347DA8', selected: '#176B82', shadowOpacity: 0.2, ground: '', backing: '', ...palette};
+  const colors = {plate: '#FFFFFF', plateQuiet: '#ECEDE8', building: '#FFFFFF', pier: '#FFFFFF', lineQuiet: '#B4BDB7', hover: '#347DA8', selected: '#176B82', open: '#347DA8', shadowOpacity: 0.2, ground: '', backing: '', ...palette};
   const T = sceneTransform(maplibregl);
-  const state = {enabled: true, lines: [], stations: [], buildings: [], context: [], hoverId: '', selectedId: '', cycle: {ids: [], cycle: 0}, failed: false, pickables: [], zoom: 12, latitude: ORIGIN.lat, bucket: -1,
-    meshes: {lines: [], stations: [], buildings: [], piers: [], context: []}};
+  let hallMaterial = null;   // the hall of the open station
+  const state = {enabled: true, lines: [], stations: [], buildings: [], hoverId: '', selectedId: '', cycle: {ids: [], cycle: 0}, failed: false, pickables: [], zoom: 12, latitude: ORIGIN.lat, bucket: -1,
+    meshes: {lines: [], stations: [], buildings: [], piers: []}};
   let renderer = null, scene = null, camera = null, sun = null, ground = null, raycaster = null, shadowCenter = null, disposed = false, frameMatrix = null, lastHits = [];
   const geometries = new Set(), materials = new Set();
   const track = g => { geometries.add(g); return g; };
@@ -568,6 +570,7 @@ export function installScene(map, THREE, maplibregl, {beforeId, palette = {}, on
 
   function rebuildBuildings() {
     if (!scene) return;
+    for (const b of state.meshes.buildings) b.material = b.userData.quiet;
     clear('buildings');
     for (const f of state.buildings) {
       const rings = ringsOf(f).map(ring => ring.map(xz));
@@ -576,9 +579,12 @@ export function installScene(map, THREE, maplibregl, {beforeId, palette = {}, on
       const data = buildExtrusion(rings, {height, base});
       if (!data.indices.length) continue;
       const mat = material({color: colors.building, transparent: true, opacity: 0.6});
-      const mesh = new THREE.Mesh(geometryFrom(data), mat);
+      const geometry = geometryFrom(data), tone = new THREE.Color(colors.open), srgb = tone.getRGB({}, THREE.SRGBColorSpace), open = [srgb.r, srgb.g, srgb.b], tones = [], n = data.normals, p = data.positions;
+      for (let i = 0; i < p.length; i += 3) { tone.setRGB(...lit(open, [n[i], n[i + 1], n[i + 2]], p[i + 1], base, height), THREE.SRGBColorSpace); tones.push(tone.r, tone.g, tone.b); }
+      geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(tones), 3));
+      const mesh = new THREE.Mesh(geometry, mat);
       mesh.castShadow = true; mesh.receiveShadow = true;
-      mesh.userData = {kind: 'building', id: String(f.id ?? f.properties?.id ?? ''), stationId: f.properties?.stationId || '', osmId: f.properties?.osm_id ?? null, height, base: {color: mat.color.getHex(), opacity: mat.opacity}};
+      mesh.userData = {kind: 'building', id: String(f.id ?? f.properties?.id ?? ''), stationId: f.properties?.stationId || '', stationIds: f.properties?.stationIds || [f.properties?.stationId || ''], quiet: mat, osmId: f.properties?.osm_id ?? null, height, base: {color: mat.color.getHex(), opacity: mat.opacity}};
       scene.add(mesh);
       state.meshes.buildings.push(mesh);
     }
@@ -588,51 +594,27 @@ export function installScene(map, THREE, maplibregl, {beforeId, palette = {}, on
     map.triggerRepaint();
   }
 
-  /** Focus massing (context): one merged translucent solid that casts and receives the soft shadow, never pickable, never hiding data. */
-  function rebuildContext() {
-    if (!scene) return;
-    clear('context');
-    const positions = [], normals = [], indices = [];
-    for (const f of state.context) {
-      const rings = ringsOf(f).map(ring => ring.map(xz));
-      if (!rings.length) continue;
-      const data = buildExtrusion(rings, {height: Number(f.properties?.height) || 3, base: Number(f.properties?.base) || 0});
-      const offset = positions.length / 3;
-      for (const v of data.positions) positions.push(v);
-      for (const v of data.normals) normals.push(v);
-      for (const i of data.indices) indices.push(i + offset);
-    }
-    if (indices.length) {
-      const mat = material({color: colors.context, transparent: true, opacity: 0.38, depthWrite: false});
-      const mesh = new THREE.Mesh(geometryFrom({positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices)}), mat);
-      mesh.castShadow = true; mesh.receiveShadow = true;
-      mesh.renderOrder = -1;
-      mesh.userData = {kind: 'context'};
-      scene.add(mesh);
-      state.meshes.context.push(mesh);
-    }
-    if (renderer) renderer.shadowMap.needsUpdate = true;
-    map.triggerRepaint();
-  }
-
-  function rebuildAll() { rebuildContext(); rebuildLines(); rebuildStations(); rebuildBuildings(); }
+  function rebuildAll() { rebuildLines(); rebuildStations(); rebuildBuildings(); }
 
   function refreshPickables() {
     state.pickables = [...state.meshes.stations.map(g => g.userData.plate), ...state.meshes.buildings, ...state.meshes.lines.filter(m => !state.lines.find(l => l.id === m.userData.id)?.quiet)];
   }
 
+  /** The hall of the open station: opaque and lit as the opened building of every other page (the colours are in its geometry). */
+  function openHall() { return (hallMaterial ||= (m => { materials.add(m); return m; })(new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide, opacity: LOOK.place.opacity}))); }
   /** Hover/selected treatment: colour and opacity only — the hover pulse is in animateHover(). */
   function applyStates() {
     for (const g of state.meshes.stations) {
       const plate = g.userData.plate, base = plate.userData.base;
-      if (g.userData.id === state.selectedId) { plate.material.color.set(colors.selected); plate.material.opacity = 0.9; }
+      if (g.userData.id === state.selectedId) { plate.material.color.set(colors.open); plate.material.opacity = LOOK.place.opacity; }
       else if (g.userData.id === state.hoverId) { plate.material.color.set(colors.hover); plate.material.opacity = 0.8; }
       else { plate.material.color.setHex(base.color); plate.material.opacity = base.opacity; }
     }
     for (const b of state.meshes.buildings) {
-      const base = b.userData.base;
-      if (b.userData.stationId && b.userData.stationId === state.selectedId) { b.material.color.set(colors.selected); b.material.opacity = 0.5; }
-      else if (b.userData.id === state.hoverId) { b.material.color.set(colors.hover); b.material.opacity = 0.7; }
+      const base = b.userData.base, open = Boolean(state.selectedId) && b.userData.stationIds.includes(state.selectedId);
+      b.material = open ? openHall() : b.userData.quiet;
+      if (open) continue;
+      if (b.userData.id === state.hoverId) { b.material.color.set(colors.hover); b.material.opacity = 0.7; }
       else { b.material.color.setHex(base.color); b.material.opacity = base.opacity; }
     }
     map.triggerRepaint();
@@ -686,7 +668,6 @@ export function installScene(map, THREE, maplibregl, {beforeId, palette = {}, on
     setLines(lines) { state.lines = Array.isArray(lines) ? lines : []; rebuildLines(); },
     setStations(stations) { state.stations = Array.isArray(stations) ? stations : []; rebuildStations(); },
     setBuildings(features) { state.buildings = Array.isArray(features) ? features : []; rebuildBuildings(); },
-    setContext(features) { state.context = Array.isArray(features) ? features : []; rebuildContext(); },
     /** Widths and plate sizes follow the zoom in half-zoom buckets (and piers appear from PIER_MIN_ZOOM). */
     setScale({zoom = state.zoom, latitude = state.latitude} = {}) {
       const bucket = Math.round(zoom * 2) / 2;
@@ -703,7 +684,7 @@ export function installScene(map, THREE, maplibregl, {beforeId, palette = {}, on
     hitTest: hitsAt,
     get hits() { return lastHits.slice(); },
     get failed() { return state.failed; },
-    get counts() { return {lines: state.meshes.lines.length, stations: state.meshes.stations.length, buildings: state.meshes.buildings.length, context: state.context.length, piers: state.meshes.piers.reduce((n, m) => n + m.count, 0), zoomBucket: state.bucket}; },
+    get counts() { return {lines: state.meshes.lines.length, stations: state.meshes.stations.length, buildings: state.meshes.buildings.length, piers: state.meshes.piers.reduce((n, m) => n + m.count, 0), zoomBucket: state.bucket}; },
     dispose() {
       if (disposed) return;
       disposed = true;
