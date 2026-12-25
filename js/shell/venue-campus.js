@@ -14,9 +14,14 @@
  *  - Heights are the basemap's or the model's: context for the picture, never a measurement. A shop's unit is not drawn.
  *  - A site file that does not load leaves the venue on its own building; nothing else changes.
  *
+ * Any other place (0.8.0, `installPlaceBuildings`): a page whose rows stand on their own point ties each open pin to its
+ * building with one rule for the whole family: the building points the data gives, else the checked site, else the building
+ * the point stands in, else the nearest footprint within reach. The nearest one is a likely building, never a confirmed
+ * one: it carries its distance, a sign on the ground and its own words (`buildingWords`).
+ *
  * Part of the shared CityMETER demo shell: edit it in every repository at once (js/shell/manifest.json).
  */
-import {lonLatToTile, tileToLonLat, parseVectorTile} from './mvt.js';
+import {lonLatToTile, tileToLonLat, parseVectorTile, tilesForBBox} from './mvt.js';
 import {createBuildingUnitStore, cmTileUrl, CM_SOURCE_LAYER} from './building-units.js';
 
 /** Where CityMETER · Shopping Center publishes its data, from the page of a sibling demo. */
@@ -460,10 +465,10 @@ export function pointTiles([lon, lat], {edgeM = PIN_TOLERANCE_M + 2} = {}) {
   return out;
 }
 
-/** CityMETER requests of a point in a zone: one per tile and tile unit of the zone meeting it. */
-export function cmRequestsFor(point, zone) {
+/** CityMETER requests of a point in a zone: one per tile and tile unit of the zone meeting it. `edgeM`: how far round the point (0.8.0). */
+export function cmRequestsFor(point, zone, {edgeM} = {}) {
   const out = [];
-  for (const tile of pointTiles(point)) {
+  for (const tile of pointTiles(point, {edgeM})) {
     const tb = tileBox(tile);
     for (const tu of zone.tileUnits || []) {
       if (tu.bbox[0] <= tb[2] && tb[0] <= tu.bbox[2] && tu.bbox[1] <= tb[3] && tb[1] <= tu.bbox[3]) {
@@ -979,4 +984,422 @@ export function installSiteCampus(map, {fetchJSON, base = CAMPUS_BASE, beforeId 
     try { if (map.getLayer(CAMPUS_LAYER)) map.removeLayer(CAMPUS_LAYER); if (map.getSource(CAMPUS_LAYER)) map.removeSource(CAMPUS_LAYER); } catch { /* the style is already gone */ }
   }
   return {update, dispose, features: () => drawn.slice(), rings: () => drawn.map(f => f._ring), stateOf: id => finder.stateOf(id)};
+}
+
+/* ---------- the building of any place: its own points, a checked site, its point, or the nearest footprint (0.8.0) ---------- */
+
+export const PLACE_LAYER = 'place-buildings';
+/** The sign on the ground round a building that is only the nearest one (dashed) or that the data lists (solid). */
+export const PLACE_GROUND_LAYER = 'place-buildings-ground';
+/** How far from a point that stands in no building its building may be, unless the page or the place says otherwise. */
+export const PLACE_REACH_M = 25;
+const GROUND_GROW_M = 2.4, DASH_M = 4, GAP_M = 3, ANCHOR_INSET_M = 4;
+const TILES_KEPT = 8, CM_TILES_KEPT = 64;
+
+const tileKey = t => `${t.z}/${t.x}/${t.y}`;
+const ringsOfPart = part => [part.outer, ...(part.holes || [])];
+/** Metres from a point to the walls of a part (its courtyards count); 0 when it stands in it. */
+const distanceToPartM = (point, part) => (insidePart(point, part) ? 0 : Math.min(...ringsOfPart(part).map(r => distanceToRingM(point, r))));
+/** One name per drawn footprint, so two places in one building draw it once. */
+const partKey = p => `${p.source === 'cm' ? 'cm' : p.tile}|${p.fid ?? ''}|${p.outer.length}|${p.outer[0].map(v => v.toFixed(7))}|${p.outer[1].map(v => v.toFixed(7))}|${p.podium ? 'podium' : ''}${p.base || 0}`;
+
+/**
+ * What a page may not take for the building of a place, in the shape `otherVenueOf` reads: a list of points
+ * ([lon, lat] or {id, lon, lat} or {id, point}), or {pins, hosts} as it is.
+ */
+export function exclusionsFrom(value) {
+  if (!value) return null;
+  if (!Array.isArray(value)) return value.pins || value.hosts ? value : null;
+  const pins = value.map((v, i) => (isPoint(v) ? {id: String(i), point: v} : isPoint(v?.point) ? v : {id: v?.id ?? String(i), point: [v?.lon, v?.lat]})).filter(v => isPoint(v.point));
+  return pins.length ? {pins, hosts: []} : null;
+}
+
+/**
+ * The building nearest to a point that stands in none: {parts, method: 'near', distanceM} or null when no wall is within
+ * `reachM`. `osm`, `cm`: indexed parts (`indexParts`); `cm` only inside a CityMETER unit, and from it only the buildings
+ * OpenStreetMap does not draw and no modelling artefact, as `matchInUnit` reads a unit. Footprints under
+ * MIN_PART_AREA_M2 are no building, and one that holds another place (`exclude`) is that place's.
+ */
+export function nearestFootprint(point, osm, cm = null, {reachM = PLACE_REACH_M, exclude = null} = {}) {
+  if (!(reachM > 0) || !isPoint(point)) return null;
+  const {kx, ky} = metresPerDegree(point[1]), dx = reachM / kx, dy = reachM / ky;
+  const box = [point[0] - dx, point[1] - dy, point[0] + dx, point[1] + dy];
+  const near = [osm, cm].flatMap(index => (index ? candidatesInBox(index, box) : [])).filter(sizeOK)
+    .map(part => ({part, d: distanceToPartM(point, part)})).filter(x => x.d <= reachM)
+    .sort((a, b) => a.d - b.d || Number(a.part.source === 'cm') - Number(b.part.source === 'cm') || b.part.areaM2 - a.part.areaM2);
+  for (const {part, d} of near) {
+    const isCm = part.source === 'cm';
+    if (isCm && (osmStandingFor(part, osm) || cmArtifact(part, osm))) continue;
+    // The whole building the footprint belongs to (its parts, its piece in the next tile), read as for a point standing in it.
+    let whole = isCm ? {parts: [part], source: 'cm', rule: 'cm-fallback'} : cm ? matchInUnit(interiorPoint(part), osm, cm) : matchVenue(interiorPoint(part), osm);
+    if (!isCm && !whole?.viaOutline && !whole?.parts.some(p => (sourcePartOf.get(p) || p) === part)) whole = {parts: [part]};
+    if (exclude && whole.parts.some(p => otherVenueOf(p, exclude))) continue;
+    return {...whole, method: 'near', distanceM: d};
+  }
+  return null;
+}
+
+/** Ground area of the parts of one building, m²: parts that overlap (a tower on its podium, two tile pieces) count once. */
+export function groundArea(parts, k = 48) {
+  if (parts.length === 1) return parts[0].areaM2;
+  const boxes = parts.map(p => p.bbox), w = Math.min(...boxes.map(b => b[0])), s = Math.min(...boxes.map(b => b[1])), e = Math.max(...boxes.map(b => b[2])), n = Math.max(...boxes.map(b => b[3]));
+  const {kx, ky} = metresPerDegree((s + n) / 2);
+  let hit = 0;
+  for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) { const p = [w + ((e - w) * (i + 0.5)) / k, s + ((n - s) * (j + 0.5)) / k]; if (parts.some(part => insidePart(p, part))) hit++; }
+  return (hit / (k * k)) * (e - w) * kx * (n - s) * ky;
+}
+
+/**
+ * A point of a footprint for the marker: the place's own point when it stands in it, else the point ANCHOR_INSET_M behind
+ * the wall that is nearest to it, so on a long row the marker stays in front of the place.
+ */
+export function anchorIn(part, point = null) {
+  const depth = p => (insidePart(p, part) ? Math.min(...ringsOfPart(part).map(r => distanceToRingM(p, r))) : -1);
+  if (isPoint(point) && depth(point) >= 0.5) return [point[0], point[1]];
+  const inner = [interiorPoint(part), ...ringSamples(part.outer, 17)].map(p => ({p, depth: depth(p)})).filter(x => x.depth > 0);
+  if (!inner.length || !isPoint(point)) return inner.sort((a, b) => b.depth - a.depth)[0]?.p || interiorPoint(part);
+  const enough = Math.min(ANCHOR_INSET_M, 0.8 * Math.max(...inner.map(x => x.depth)));
+  return inner.filter(x => x.depth >= enough).sort((a, b) => metresBetween(a.p, point) - metresBetween(b.p, point))[0].p;
+}
+
+/** A closed ring as dashes of `on` metres, `off` metres apart (line strings): drawn on the ground, they grow with the map. */
+export function dashedRing(ring, on = DASH_M, off = GAP_M) {
+  const {kx, ky} = metresPerDegree(ring[0][1]), out = [];
+  let line = [ring[0]], left = on, drawing = true;
+  for (let i = 0; i < ring.length - 1; i++) {
+    let a = ring[i], length = Math.hypot((ring[i + 1][0] - a[0]) * kx, (ring[i + 1][1] - a[1]) * ky);
+    const b = ring[i + 1];
+    while (length > left) {
+      const t = left / length, m = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      if (drawing) out.push([...line, m]);
+      length -= left; drawing = !drawing; left = drawing ? on : off; line = [m]; a = m;
+    }
+    left -= length;
+    if (drawing) line.push(b);
+  }
+  if (drawing && line.length > 1) out.push(line);
+  return out;
+}
+
+/** The roof over a set of parts: {heightM, heightKnown, heightFrom}; the map's default height is drawn, never said to be known. */
+function heightOf(parts) {
+  const tagged = parts.filter(p => p.height > 0 && !(p.source !== 'cm' && p.heightFrom !== 'cm' && isDefaultOsmHeight(p.height, p.base)));
+  const top = (tagged.length ? tagged : parts).reduce((a, b) => ((b.height || 0) > (a.height || 0) ? b : a));
+  return {heightM: Number.isFinite(top.height) && top.height > 0 ? top.height : MIN_DISPLAY_HEIGHT_M, heightKnown: tagged.length > 0,
+    heightFrom: tagged.length ? (top.source === 'cm' || top.heightFrom === 'cm' ? 'citymeter' : 'osm') : 'default'};
+}
+
+const WORDS = {
+  th: {site: (n, unit) => (n > 1 ? `ทั้ง${unit || 'โครงการ'} ${n} อาคาร` : `อาคารของ${unit || 'โครงการ'}`), listed: n => (n > 1 ? `อาคารตามพิกัดที่บันทึกไว้ ${n} หลัง` : 'อาคารตามพิกัดที่บันทึกไว้'),
+    inside: 'อาคารที่หมุดตั้งอยู่', nearest: m => `อาคารที่ใกล้หมุดที่สุด ห่าง ${m} ม. · ยังไม่ยืนยันว่าเป็นหลังนี้`, none: 'ยังไม่พบอาคารในแผนที่ตรงจุดนี้'},
+  en: {site: (n, unit) => (n > 1 ? `The whole ${unit || 'site'}, ${n} buildings` : `The building of the ${unit || 'site'}`), listed: n => (n > 1 ? `${n} buildings at the recorded positions` : 'The building at the recorded position'),
+    inside: 'The building the pin stands in', nearest: m => `The building nearest to the pin, ${m} m away · not confirmed as this one`, none: 'No building found on the map at this point yet'},
+};
+/**
+ * The status line of a place's building, the same words on every page; '' while its tiles are not read. `state`: what
+ * `stateOf` gives; `lang`: 'th' | 'en'; `unit`: the page's word for a site of several buildings (“ศูนย์”, “mall”);
+ * `listed`: the page's own words for how its listed points were found, in place of the plain ones.
+ */
+export function buildingWords(state, {lang = 'th', unit = '', listed = ''} = {}) {
+  if (!state) return '';
+  const w = WORDS[lang === 'en' ? 'en' : 'th'], count = n => new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'th-TH').format(n);
+  if (state.how === 'site') return w.site(count(state.buildings), unit);
+  if (state.how === 'listed') return listed || w.listed(count(state.buildings));
+  if (state.how === 'nearest') return w.nearest(count(Math.max(1, Math.round(state.distanceM))));
+  return state.how === 'inside' ? w.inside : w.none;
+}
+
+/**
+ * Finder and layer in one for any page whose rows have a point: each place tied to its 3D building.
+ *   const places = installPlaceBuildings(map, {fetchJSON, beforeId, colors: () => ({fill, near}), reachM: 25, onChange});
+ *   places.update({places: [{id, lon, lat, province, siteId?, points?, reachM?, how?, rowIds, label, exclude?}], hosts: [ring, …]});
+ * The first rule that finds a building answers, never a name:
+ *   listed   `points`: one interior point per building, given by the data (`how`: the data's own word for how it found
+ *            them, handed back as `basis`)
+ *   site     a checked site of several buildings: the one `siteId` names, else (`locateSites`) the one with a checked
+ *            point in the building the place stands in; all its buildings, as `installSiteCampus`
+ *   inside   the building the point stands in (PIN_TOLERANCE_M at its wall)
+ *   nearest  the nearest footprint within `reachM` metres (0: never), with its distance; `exclude`: points of other places
+ *            of the page (a list, or a function that gives one when it is needed) whose buildings are not taken
+ *   none     nothing within reach
+ * Footprints are OpenStreetMap's; CityMETER Building V4 stands in only where the unit rules say so (`matchInUnit`).
+ * `province` is the CityMETER code (its units are read first); `color`: a place's own data colour in place of
+ * `colors().fill`; `hosts`: footprints the page draws itself, not drawn twice. `locateSites: false`: a page whose places
+ * are no shops, so that a condominium over a mall is not read as the whole mall. `layer: false`: a page that draws the
+ * found buildings its own way (floor by floor) from features() and rings(); nothing is added to the map.
+ * Several places in one building draw it once, with the rows of all of them. Nothing is read before a place is on screen
+ * from CAMPUS_MIN_ZOOM.
+ *   stateOf(id)   undefined while tiles are not read, else {how, distanceM, buildings, of, areaM2, heightM, heightKnown,
+ *                 heightFrom, siteId, checkedOn, basis, source, complete}; `distanceM`: from the point to the building
+ *                 (0 inside, up to 3 at its wall); `heightKnown` false: the map's default height, not a height; `of`: how
+ *                 many buildings the list or the site names; `complete` false: some of them stand in tiles not read yet
+ *   anchorOf(id)  [lon, lat, roof height in metres] in the building, for the marker (js/shell/camera.js#projectPoint takes
+ *                 the three), or null; the record keeps its own point
+ *   features()    what is drawn, for the page's camera and x-ray; rings(): the cores its grey layers leave out
+ * `onChange({features, byPlace})`: the drawn set or a place's state changed; not called back from the page's own update().
+ * `onSelect({placeIds, rowIds, feature, event})`: a press on a drawn building.
+ */
+export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourceId = 'openmaptiles', beforeId = undefined, colors = () => ({}), reachM = PLACE_REACH_M,
+  locateSites = true, layer = true, onChange = null, onSelect = null, onError = () => {}, loadTile = createCmTileLoader()} = {}) {
+  let places = [], hosts = [], drawn = [], sites = null, sitesTask = null, timer = 0, disposed = false, busy = false, drawnSign = '', stateSign = '';
+  const answers = new Map();                        // what was asked (`askOf`) → {how, parts, …, done}
+  const osmTiles = new Map(), cmTiles = new Map();  // tile → its parts; a CityMETER tile that failed: null, asked again after the next move
+  const cmLoading = new Set(), cmIndexes = new Map();
+  const units = createBuildingUnitStore({base: `${base}building-units/`, fetchJSON, onLoad: () => { for (const p of places) if (!p.province && answers.has(p.ask)) Object.assign(answers.get(p.ask), {done: false, state: null}); schedule(); }, onError: () => schedule()});
+
+  const empty = {type: 'FeatureCollection', features: []}, before = beforeId && map.getLayer(beforeId) ? beforeId : undefined;
+  const ink = () => { const c = colors() || {}; return {fill: c.fill || '#347DA8', near: c.near || c.fill || '#176B82'}; };
+  const fillOf = fill => ['coalesce', ['get', 'color'], fill];
+  if (layer) map.addSource(PLACE_LAYER, {type: 'geojson', data: empty, maxzoom: GEOJSON_MAXZOOM});
+  if (layer) map.addLayer({id: PLACE_GROUND_LAYER, type: 'line', source: PLACE_LAYER, minzoom: CAMPUS_MIN_ZOOM, filter: ['==', ['get', 'render_as'], 'ground'],
+    paint: {'line-color': ink().near, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.5, 17, 2.5, 20, 4]}}, before);
+  if (layer) map.addLayer({id: PLACE_LAYER, type: 'fill-extrusion', source: PLACE_LAYER, minzoom: CAMPUS_MIN_ZOOM, filter: ['==', ['get', 'render_as'], 'extrusion'],
+    paint: {'fill-extrusion-color': fillOf(ink().fill), 'fill-extrusion-base': ['get', 'display_base_m'], 'fill-extrusion-height': ['get', 'display_height_m'],
+      'fill-extrusion-opacity': 1, 'fill-extrusion-vertical-gradient': true}}, before);
+
+  /* the tiles */
+
+  /** Is this z14 tile of the basemap in hand, also when it holds no building? (its answer has come: MapLibre's own tile, else any feature of it) */
+  function inHand(key) {
+    const tiles = map.style?.sourceCaches?.[sourceId]?._tiles;
+    if (tiles) return Object.values(tiles).some(t => t?.tileID?.canonical && tileKey(t.tileID.canonical) === key && (t.hasData?.() || t.state === 'errored'));
+    return ['transportation', 'landuse', 'landcover', 'water', 'place'].some(sourceLayer => { try { return map.querySourceFeatures(sourceId, {sourceLayer}).some(f => { const t = tileOf(f); return t && tileKey(t) === key; }); } catch { return false; } });
+  }
+  /** The basemap's building parts of some tiles, each tile decoded once: {index, read} (`read`: every tile is in hand). */
+  function osmOf(keys, pass) {
+    const missing = keys.filter(k => !osmTiles.has(k));
+    for (const k of keys) pass.used.add(k);
+    if (missing.length && !pass.raw) {
+      pass.raw = new Map();
+      let features = [];
+      try { features = map.querySourceFeatures(sourceId, {sourceLayer: 'building'}) || []; } catch { /* the style is changing */ }
+      for (const f of features) { const t = tileOf(f); if (!t || t.z !== PIN_TILE_ZOOM) continue; const k = tileKey(t); if (!pass.raw.has(k)) pass.raw.set(k, []); pass.raw.get(k).push(f); }
+    }
+    for (const k of missing) if (pass.raw.has(k)) osmTiles.set(k, explodeParts(pass.raw.get(k))); else if (inHand(k)) osmTiles.set(k, []);
+    const have = keys.filter(k => osmTiles.has(k)), name = have.join();
+    if (!pass.osm.has(name)) pass.osm.set(name, indexParts(have.flatMap(k => osmTiles.get(k))));
+    return {index: pass.osm.get(name), read: have.length === keys.length};
+  }
+  /** CityMETER's buildings for some requests: {index, failed}, or null while a tile is on its way (it is asked for). */
+  function cmOf(requests, pass) {
+    const waiting = requests.filter(q => !cmTiles.has(q.key));
+    for (const q of requests) pass.used.add(q.key);
+    for (const q of waiting) {
+      if (cmLoading.has(q.key)) continue;
+      cmLoading.add(q.key);
+      Promise.resolve().then(() => loadTile(q)).then(layer => { cmTiles.set(q.key, cmParts(layer, q.tile)); }, e => { cmTiles.set(q.key, null); onError(e); })
+        .finally(() => { cmLoading.delete(q.key); schedule(); });
+    }
+    if (waiting.length) return null;
+    const name = requests.map(q => q.key).join(), failed = requests.some(q => !cmTiles.get(q.key));
+    if (failed) cmIndexes.delete(name);
+    if (!cmIndexes.has(name)) {
+      const seen = new Set();       // the service sends a building whole in every tile and unit it touches
+      cmIndexes.set(name, indexParts(requests.flatMap(q => cmTiles.get(q.key) || []).filter(p => { const k = partKey(p); return seen.has(k) ? false : seen.add(k); })));
+      while (cmIndexes.size > TILES_KEPT) cmIndexes.delete(cmIndexes.keys().next().value);
+    }
+    const index = cmIndexes.get(name);
+    if (failed) cmIndexes.delete(name);
+    return {index, failed};
+  }
+
+  /* one place */
+
+  /** The building at a point: undefined while a tile it needs is not in hand, null when there is none, else the match. */
+  function at(point, pass, {main = true, reach = 0, exclude = null} = {}) {
+    const edgeM = Math.max(reach, PIN_TOLERANCE_M + 2), zone = units.zoneAt(point), cm = zone ? cmOf(cmRequestsFor(point, zone, {edgeM}), pass) : null;
+    if (zone && !cm) return undefined;
+    let keys = pointTiles(point, {edgeM}).map(tileKey), osm = osmOf(keys, pass);
+    const others = reach > 0 ? exclusionsFrom(typeof exclude === 'function' ? exclude() : exclude) : null;
+    const find = () => (zone ? matchInUnit(point, osm.index, cm.index, {main}) : matchVenue(point, osm.index))
+      || (osm.read && reach > 0 ? nearestFootprint(point, osm.index, cm?.index || null, {reachM: reach, exclude: others}) : null);
+    let match = find();
+    // Nothing found, or only in CityMETER's tiles: said once the basemap's own tile was read, for its footprints go first.
+    if (!osm.read && (!match || match.source === 'cm')) return undefined;
+    if (!match) return cm?.failed ? undefined : null;
+    // A building cut by a tile edge: look again with the tiles its pieces reach into.
+    let cut = false;
+    for (let round = 0; round < 3; round++) {
+      const more = [...new Set(match.parts.filter(p => p.tile).flatMap(p => tilesForBBox(p.bbox, PIN_TILE_ZOOM).map(tileKey)))].filter(k => !keys.includes(k));
+      if (!more.length) break;
+      keys = [...keys, ...more];
+      osm = osmOf(keys, pass);
+      if (!osm.read) cut = true;
+      match = find() || match;
+    }
+    return {...match, partial: cut || Boolean(cm?.failed)};
+  }
+
+  /** The buildings of a list of points, each once: {parts, partial}. `skip`: buildings of others, left out. */
+  function ofPoints(points, pass, {first = 0, main, skip = null, into = {parts: [], partial: false}}) {
+    const taken = new Set(into.parts.map(p => sourcePartOf.get(p) || p));
+    points.forEach((point, i) => {
+      const match = at(point, pass, {main});
+      if (match === undefined) { into.partial = true; return; }
+      if (match?.partial) into.partial = true;
+      for (const part of match?.parts || []) {
+        const source = sourcePartOf.get(part) || part;
+        if (taken.has(source) || (skip && otherVenueOf(part, skip))) continue;
+        taken.add(source);
+        const own = {...part, site: true, point: first + i};
+        sourcePartOf.set(own, source);
+        into.parts.push(own);
+      }
+    });
+    return into;
+  }
+
+  /** The answer for a place, or null while nothing can be said yet. `done` false: more of it stands in tiles not read. */
+  function look(p, pass) {
+    if (p.points.length) {
+      const {parts, partial} = ofPoints(p.points, pass, {main: true});
+      if (parts.length) return {how: 'listed', parts, of: p.points.length, done: !partial};
+      if (partial) return null;
+    }
+    const at0 = at([p.lon, p.lat], pass), own = at0 ? at0.parts.map(part => { const q = {...part, point: 0}; sourcePartOf.set(q, sourcePartOf.get(part) || part); return q; }) : [];
+    const siteId = p.siteId || (locateSites ? (p.rings || []).map(r => siteInRing(r, sites)).find(Boolean) || own.map(part => siteInRing(part.outer, sites)).find(Boolean) || '' : '');
+    const site = siteId ? sites?.get(siteId) : null;
+    if (site) {
+      const row = campusRow({...p, locate: !p.siteId}, site);
+      const {parts, partial} = ofPoints(row.points || [], pass, {first: 1, main: false, skip: row.exclude, into: {parts: own.slice(), partial: at0 === undefined || Boolean(at0?.partial)}});
+      if (parts.length) return {how: 'site', parts, of: site.n, siteId, checkedOn: site.checkedOn, done: !partial};
+      if (partial) return null;
+    }
+    if (at0) return {how: 'inside', parts: own, of: 1, done: !at0.partial};
+    if (at0 === undefined) return null;
+    const near = p.reachM > 0 ? at([p.lon, p.lat], pass, {reach: p.reachM, exclude: p.exclude}) : null;
+    if (near === undefined) return null;
+    return near ? {how: 'nearest', parts: near.parts.map(part => ({...part, point: 0})), distanceM: near.distanceM, of: 1, done: !near.partial} : {how: 'none', parts: [], of: 0, done: true};
+  }
+
+  /* what is known, and what is drawn */
+
+  const buildingsOf = parts => { const by = new Map(); for (const part of parts) by.set(part.point, [...(by.get(part.point) || []), part]); return [...by.values()]; };
+  function stateOf(id) {
+    const p = places.find(x => x.id === id), a = p && answers.get(p.ask);
+    if (!a) return undefined;
+    if (!a.state) {
+      const buildings = buildingsOf(a.parts), here = [p.lon, p.lat];
+      a.state = {how: a.how, distanceM: a.parts.length ? Math.round((a.distanceM ?? Math.min(...a.parts.map(part => distanceToPartM(here, part)))) * 10) / 10 : null, buildings: buildings.length, of: a.of,
+        areaM2: Math.round(buildings.reduce((sum, parts) => sum + groundArea(parts), 0)), ...(a.parts.length ? heightOf(a.parts) : {heightM: null, heightKnown: false, heightFrom: ''}),
+        siteId: a.siteId || '', checkedOn: a.checkedOn || '', basis: a.how === 'listed' ? p.how || '' : '', source: a.parts.length ? (a.parts.some(part => part.source === 'cm') ? 'citymeter' : 'osm') : '', complete: a.done};
+    }
+    return a.state;
+  }
+  function anchorOf(id) {
+    const p = places.find(x => x.id === id), a = p && answers.get(p.ask);
+    if (!a?.parts.length) return null;
+    if (!a.anchor) {
+      const here = [p.lon, p.lat], part = a.parts.reduce((best, q) => { const d = distanceToPartM(here, q); return !best || d < best.d - 0.01 || (d < best.d + 0.01 && q.areaM2 > best.q.areaM2) ? {q, d} : best; }, null).q;
+      const point = anchorIn(part, here), over = a.parts.filter(q => insidePart(point, q));
+      a.anchor = [point[0], point[1], Math.max(...(over.length ? over : [part]).map(q => Math.max((q.base || 0) + MIN_DISPLAY_HEIGHT_M, q.height || 0))) + DRAW_LIFT_M];
+    }
+    return a.anchor.slice();
+  }
+
+  /** The drawn buildings, each once, with every place and row it stands for. */
+  function built() {
+    const byPart = new Map();
+    for (const p of places) {
+      const a = answers.get(p.ask);
+      if (!a?.parts.length) continue;
+      pinFeatures(p.id, {parts: a.parts, method: a.how}).forEach((f, i) => {
+        const part = a.parts[i], key = partKey(part), known = byPart.get(key);
+        if (known) { known.ids.push(p.id); known.rows.push(...p.rowIds); if (a.how === 'inside' || a.how === 'site') known.how = a.how; return; }
+        if (hosts.some(ring => pointInRing(interiorPoint(part), ring))) return;
+        byPart.set(key, {f, part, p, a, how: a.how, ids: [p.id], rows: [...p.rowIds]});
+      });
+    }
+    return [...byPart].map(([key, {f, part, p, a, how, ids, rows}], i) => ({sign: `${key}:${how}:${p.color || ''}:${ids.join()}:${rows.join()}`, feature: {type: 'Feature', id: `place:${p.id}:${i}`,
+      geometry: {type: 'Polygon', coordinates: [growRingM(part.outer, DRAW_OFFSET_M), ...f.geometry.coordinates.slice(1)]},
+      properties: {...f.properties, host_id: `place:${p.id}:${part.point}`, geometry_role: 'place_building', match_method: how, how, place_ids: ids, venue_ids: ids, selected_venue_ids: ids,
+        mall_ids: a.siteId ? [a.siteId] : [], site_id: a.siteId || '', venue_names: [p.label || ''], outlet_ids: [...new Set(rows)], ...(p.color ? {color: p.color} : {})},
+      _ring: growRingM(part.outer, -CORE_INSET_M)}}));
+  }
+  /** The sign on the ground of the buildings that are not confirmed by the point itself: dashed when nearest, solid when listed. */
+  const groundOf = features => features.filter(f => f.properties.how === 'nearest' || f.properties.how === 'listed').map(f => {
+    const ring = growRingM(f._ring, GROUND_GROW_M + CORE_INSET_M);
+    return {type: 'Feature', properties: {render_as: 'ground', how: f.properties.how, place_ids: f.properties.place_ids}, geometry: f.properties.how === 'nearest' ? {type: 'MultiLineString', coordinates: dashedRing(ring)} : {type: 'LineString', coordinates: ring}};
+  });
+  /** Redraw, and tell the page what changed unless it is the one asking (update), when it reads features() and stateOf() next. */
+  function draw() {
+    if (disposed) return;
+    const next = built(), sign = next.map(x => x.sign).join('|');
+    const states = places.map(p => { const a = answers.get(p.ask); return `${p.id}:${a ? `${a.how}:${a.parts.length}:${a.done}` : ''}`; }).join('|');
+    const redraw = sign !== drawnSign, told = redraw || states !== stateSign;
+    drawnSign = sign; stateSign = states;
+    if (redraw) { drawn = next.map(x => x.feature); map.getSource(PLACE_LAYER)?.setData({type: 'FeatureCollection', features: [...groundOf(drawn), ...drawn.map(({_ring, ...f}) => f)]}); }
+    if (told && !busy && typeof onChange === 'function') onChange({features: drawn.slice(), byPlace: new Map(places.map(p => [p.id, stateOf(p.id)]).filter(([, s]) => s))});
+  }
+
+  /* reading */
+
+  /** The places on screen, from the zoom buildings are drawn at, whose answer is not final. */
+  function open() {
+    if (!places.length || map.getZoom() < CAMPUS_MIN_ZOOM) return [];
+    const bounds = map.getBounds();
+    return places.filter(p => !answers.get(p.ask)?.done && bounds.contains([p.lon, p.lat]));
+  }
+  function recompute() {
+    if (disposed || !map.getSource(sourceId) || map.getZoom() < PIN_TILE_ZOOM) return;
+    const todo = open().filter(p => units.settled(p.province) && (sites || !(locateSites || p.siteId)));
+    if (!todo.length) return;
+    const pass = {raw: null, osm: new Map(), used: new Set()};
+    for (const p of todo) { const a = look(p, pass); if (a) { answers.delete(p.ask); answers.set(p.ask, a); } }
+    while (answers.size > 3000) answers.delete(answers.keys().next().value);
+    for (const [tiles, most] of [[osmTiles, TILES_KEPT], [cmTiles, CM_TILES_KEPT]]) for (const k of tiles.keys()) if (tiles.size > most && !pass.used.has(k)) tiles.delete(k);
+    draw();
+  }
+  function schedule() { if (disposed) return; clearTimeout(timer); timer = setTimeout(recompute, 160); }
+  /** Read what the places on screen need (the site file, once; the building units of their provinces), then look. */
+  function check() {
+    const todo = disposed ? [] : open();
+    if (!todo.length) return;
+    if (!sites && (locateSites || todo.some(p => p.siteId))) {
+      sitesTask ||= Promise.resolve().then(() => fetchJSON(`${base}venue-sites.json`)).then(doc => { sites = sitesFrom(doc); }, e => { sites = new Map(); onError(e); }).then(() => check());
+    }
+    units.ensureMany(todo.map(p => p.province)).then(schedule);
+    schedule();
+  }
+  const moved = () => { for (const [k, v] of cmTiles) if (!v) cmTiles.delete(k); check(); };
+
+  /** What is asked for a place: the same words, the same answer. */
+  const askOf = p => [p.id, p.lon, p.lat, p.province, p.siteId, p.reachM, p.points.map(q => q.join()).join(';'), (p.rings || []).length].join('|');
+  function update(next = {}) {
+    if (disposed) return;
+    if ('hosts' in next) hosts = (next.hosts || []).filter(r => Array.isArray(r) && r.length >= 4);
+    if ('places' in next) {
+      places = (next.places || []).filter(p => p && p.id != null && Number.isFinite(p.lon) && Number.isFinite(p.lat)).map(p => {
+        const q = {...p, province: p.province || '', siteId: p.siteId || '', points: (Array.isArray(p.points) ? p.points : []).filter(isPoint), reachM: Number.isFinite(p.reachM) ? p.reachM : reachM, rowIds: p.rowIds || []};
+        q.ask = askOf(q);
+        return q;
+      });
+    }
+    const c = ink();
+    if (map.getLayer(PLACE_LAYER)) { map.setPaintProperty(PLACE_LAYER, 'fill-extrusion-color', fillOf(c.fill)); map.setPaintProperty(PLACE_GROUND_LAYER, 'line-color', c.near); }
+    busy = true;
+    try { draw(); } finally { busy = false; }
+    check();
+  }
+
+  const press = event => {
+    const f = event.features?.[0];
+    const own = f && drawn.find(d => d.properties.host_id === f.properties.host_id);
+    if (own) onSelect({placeIds: own.properties.place_ids.slice(), rowIds: own.properties.outlet_ids.slice(), feature: own, event});
+  };
+  const over = () => { map.getCanvas().style.cursor = 'pointer'; }, out = () => { map.getCanvas().style.cursor = ''; };
+  map.on('idle', schedule);
+  map.on('moveend', moved);
+  if (typeof onSelect !== 'function' || !layer) onSelect = null;
+  if (onSelect) { map.on('click', PLACE_LAYER, press); map.on('mouseenter', PLACE_LAYER, over); map.on('mouseleave', PLACE_LAYER, out); }
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    clearTimeout(timer);
+    map.off('idle', schedule); map.off('moveend', moved);
+    if (onSelect) { map.off('click', PLACE_LAYER, press); map.off('mouseenter', PLACE_LAYER, over); map.off('mouseleave', PLACE_LAYER, out); }
+    places = []; drawn = [];
+    try { for (const id of [PLACE_LAYER, PLACE_GROUND_LAYER]) if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(PLACE_LAYER)) map.removeSource(PLACE_LAYER); } catch { /* the style is already gone */ }
+  }
+  return {update, stateOf, anchorOf, dispose, recompute, features: () => drawn.slice(), rings: () => drawn.map(f => f._ring)};
 }

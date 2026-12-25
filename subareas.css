@@ -1,0 +1,53 @@
+/* citymeter-shell · subdistricts (0.8.0, js/shell/subareas.js). The same bytes in every demo (js/shell/manifest.json
+   `shared`): edit it everywhere at once.
+   Colour: the theme's tokens only; the fills on the map and the bars of the list are the page's own data colours, given
+   by the page and never faded. Size: no text under the caption role (0.75rem); every control is a 44 px target under a
+   finger. The chips lie over the map in the element the page gives, under its controls; the rest stands in the panel. */
+
+.subarea-labels { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+button.subarea-chip { position: absolute; translate: -50% -50%; display: inline-flex; align-items: center; gap: 6px; max-inline-size: 13rem; min-block-size: 0; margin: 0; padding: 3px 4px 3px 9px; border: 1px solid var(--area-label-border); border-radius: 6px; background: var(--area-label-bg); color: var(--area-label-ink); font: inherit; font-size: .75rem; font-weight: 600; line-height: 1.35; white-space: nowrap; pointer-events: auto; cursor: pointer; }
+button.subarea-chip[hidden] { display: none; }
+/* the target of a finger is 44 px high round a chip that is not; the module leaves that room between two chips */
+button.subarea-chip::after { content: ""; position: absolute; inset-inline: 0; inset-block-start: 50%; block-size: 100%; translate: 0 -50%; }
+.subarea-chip-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.subarea-chip-value { flex: none; min-inline-size: 1.5rem; padding: 1px 5px; border-radius: 4px; background: var(--area-label-ink); color: var(--area-label-bg); font-size: .75rem; font-weight: 500; line-height: 1.35; font-variant-numeric: tabular-nums; text-align: center; }
+.subarea-chip.is-zero .subarea-chip-value { background: transparent; color: var(--area-label-ink); outline: 1px solid var(--data-zero-outline); outline-offset: -1px; }
+button.subarea-chip:hover { border-color: var(--map-hover-stroke); }
+button.subarea-chip.is-selected { border: 2px solid var(--map-selected-stroke); }
+button.subarea-chip:focus-visible { outline: 2px solid var(--interaction-focus-ring); outline-offset: 2px; }
+
+.subarea-head { display: grid; gap: 4px; min-inline-size: 0; }
+.subarea-head h2 { margin: 0; overflow-wrap: anywhere; }
+.subarea-over, .subarea-other, .subarea-facts, .subarea-rest, .subarea-zero p { margin: 0; overflow-wrap: anywhere; }
+.subarea-over { font-size: .75rem; line-height: 1.6; color: var(--text-metadata); }
+.subarea-other { font-size: .875rem; color: var(--text-secondary); }
+.subarea-facts { font-size: .875rem; line-height: 1.6; color: var(--text-secondary); }
+.subarea-facts > span { white-space: nowrap; }
+.subarea-number { font-variant-numeric: tabular-nums; color: var(--text-primary); }
+
+.subarea-block { display: grid; gap: 10px; min-inline-size: 0; }
+.subarea-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+.subarea-heading h3 { margin: 0; min-inline-size: 0; }
+.subarea-hint { margin: 0; font-size: .75rem; line-height: 1.5; color: var(--text-metadata); font-variant-numeric: tabular-nums; }
+.subarea-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+button.subarea-row { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) minmax(3rem, 5rem) minmax(2.25rem, auto); align-items: center; gap: 8px; inline-size: 100%; min-block-size: 44px; margin: 0; padding: 6px 8px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: .875rem; line-height: 1.4; text-align: start; white-space: normal; cursor: pointer; }
+button.subarea-row:hover { background: var(--surface-soft); }
+button.subarea-row[aria-current="true"] { border-color: var(--map-selected-stroke); }
+button.subarea-row:focus-visible, button.subarea-link:focus-visible, .subarea-zero > summary:focus-visible { outline: 2px solid var(--interaction-focus-ring); outline-offset: 2px; }
+.subarea-rank { font-size: .75rem; color: var(--text-metadata); text-align: end; font-variant-numeric: tabular-nums; }
+.subarea-name { min-inline-size: 0; overflow-wrap: anywhere; }
+.subarea-name small { display: block; font-size: .75rem; line-height: 1.4; color: var(--text-metadata); font-variant-numeric: tabular-nums; }
+.subarea-track { display: block; block-size: 10px; border-radius: 5px; background: var(--surface-soft); overflow: hidden; }
+.subarea-bar { display: block; block-size: 100%; border-radius: 5px; background: var(--map-active-layer); }
+.subarea-count { font-size: .9375rem; text-align: end; font-variant-numeric: tabular-nums; }
+button.subarea-link { display: inline; min-inline-size: 0; min-block-size: 0; margin: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: start; text-decoration: underline; text-underline-offset: .2em; white-space: normal; cursor: pointer; }
+.subarea-zero { font-size: .8125rem; line-height: 1.6; color: var(--text-secondary); }
+.subarea-zero > summary { display: flex; align-items: center; min-block-size: 44px; cursor: pointer; }
+.subarea-zero p { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.subarea-rest { padding-block-start: 10px; border-block-start: 1px solid var(--border-hairline); font-size: .875rem; line-height: 1.6; color: var(--text-secondary); }
+.subarea-rest small { display: block; font-size: .75rem; color: var(--text-metadata); font-variant-numeric: tabular-nums; }
+
+@media (pointer: coarse) {
+  button.subarea-chip::after { block-size: 44px; }
+  button.subarea-link { display: inline-flex; align-items: center; min-block-size: 44px; }
+}
