@@ -31,12 +31,16 @@ const LEADS = {'population-age-0-14': 'y0', 'population-age-15-59': 'y1', 'popul
 /** Every threshold of the answer: the author's judgement, and the method says so. */
 export const LIMITS = Object.freeze({
   change: 5,        // % residents or the main ages grow or fall to the forecast
+  changeTH: 1.5,    // the same for the whole country
   upper: 80,        // place 0–100 from which a price tier or a day group stands out
   lower: 20,        // place 0–100 under which residents and density are thin
   far: 0.5,         // under this part of the range's lower edge: check on site first
   stretch: 1.5,     // residents that change the answer are named up to this × today's
   brandShare: 0.5,  // one brand's share of the places, from `brandFrom` places on
   brandFrom: 4,
+  least: 4,         // places here before “more than the similar areas” is an obstacle
+  tier: 3,          // dear places here before a price level is an opportunity
+  crowd: 100,       // people or rooms by day before a group is one
   neighbours: 2,    // usual neighbours here before “none of these yet” is a line
   weekdays: 0.8,    // share of likely demand on Monday–Friday (even week: 0.71)
   weekends: 0.4,    // share on Saturday and Sunday (even week: 0.29)
@@ -100,8 +104,8 @@ export function percentileOf(scale, v) {
 }
 export const stepOf = (p, v = 1) => (v > 0 && p != null ? Math.min(5, Math.floor(p / 20) + 1) : 0);
 export function standing(p, lang, scale = null, level = '') {
-  const L = wordsIn(lang), n = Math.min(99, Math.round(p)), of = scale ? `${numberText(scale.n, lang)} ${peerNoun(level, lang)}` : '';
-  const w = p >= 99.95 ? L('มากที่สุด', 'the most') : p < 0.5 ? L('น้อยที่สุด', 'the fewest') : p >= 45 && p <= 55 ? L('ราวกลาง', 'about the middle') : p > 50 ? L(`มากกว่า ${n}%`, `more than ${n}%`) : L(`มากกว่าเพียง ${n}%`, `more than only ${n}%`);
+  const L = wordsIn(lang), n = Math.min(99, Math.round(p)), of = scale ? `${numberText(scale.n, lang)} ${peerNoun(level, lang)}${scale.n < {P: 77, D: 928, S: 7436}[level] * 0.9 ? L('ที่มีข้อมูล', ' with data') : ''}` : '';
+  const w = p >= 99.95 ? L('มากที่สุด', 'the most') : p < 0.5 ? L('น้อยที่สุด', 'the fewest') : p >= 45 && p <= 55 ? L('ราวกลาง', 'about the middle') : p > 50 ? L(`มากกว่า ${n}%`, `more than ${n}%`) : L(`มากกว่าเพียง ${n}%`, `more than just ${n}%`);
   return !of ? w : L(`${w}${/%$/.test(w) ? ' ของ' : 'ใน'} ${of}`, `${w} of ${of}`);
 }
 const scaleOf = (index, level, field) => index?.scale?.[level]?.[field] ?? null;
@@ -158,18 +162,19 @@ export function aheadOf(rec, group) {
 
 /* --- purchasing power --- */
 
-const PRICE = {co: {d: 'condominium', scale: 'condo_upper', mid: 'cm'}, re: {d: 'restaurant', scale: 'rest_upper', cut: 300}, ht: {d: 'hotel', scale: 'hotel_upper', mid: 'hm'}, he: {d: 'housingestate'},
+const PRICE = {co: {d: 'condominium', scale: 'condo_upper', mid: 'cm', short: 'คอนโด', word: ['ราคาประเมิน', 'appraised ']}, re: {d: 'restaurant', scale: 'rest_upper', cut: 300}, ht: {d: 'hotel', scale: 'hotel_upper', mid: 'hm', short: 'ที่พัก'}, he: {d: 'housingestate'},
   ps: {d: 'school', scale: 'private_share', of: w => w.ps && [w.ps[2] - w.ps[0] - w.ps[1], w.ps[0], w.ps[1]], names: [['รัฐ', 'เอกชน', 'นานาชาติ'], ['Public', 'Private', 'International']], upper: 1, share: true, least: 300, hero: ['อยู่โรงเรียนเอกชนหรือนานาชาติ', 'at private or international schools']},
-  sm: {d: 'grocery', scale: 'supermarket_upper', of: w => w.sm && [w.sm[1], w.sm[0]], names: [['ทั่วไป', 'ระดับบน'], ['Other', 'Upmarket']], upper: 1, hero: ['ของแบรนด์ระดับบน', 'of upmarket brands']}, lx: {d: 'luxurybrands', scale: 'luxury', one: true, hero: ['ของแบรนด์หรู', 'of luxury brands']}};
+  sm: {d: 'grocery', scale: 'supermarket_upper', of: w => w.sm && [w.sm[1], w.sm[0]], names: [['ทั่วไป', 'ระดับบน'], ['Other', 'Upmarket']], upper: 1, hero: ['ของซูเปอร์มาร์เก็ตระดับบน', 'of upmarket supermarkets']}, lx: {d: 'luxurybrands', scale: 'luxury', one: true, hero: ['ของแบรนด์หรู', 'of luxury brands']},
+  or: {d: 'office', scale: 'office_rent', one: true, quiet: true, hero: ['ค่ากลางของค่าเช่าที่ประกาศ', 'middle asking rent']}};
 export function priceSignals(rec, index, level, cfg, lang) {
   const w = rec.w, L = wordsIn(lang), core = cfg?.core?.price || [], shown = [], missing = [], rank = k => (core.includes(k) ? core.indexOf(k) : 99);
   for (const [key, s] of Object.entries(PRICE)) {
     // homes by tier once the Condominium page counts them, else the condominiums themselves
-    const real = key === 'co' && !index.price?.co?.ready ? 'cr' : key, set = index.price?.[real] || {}, list = s.one ? (w[key] > 0 ? [w[key]] : null) : s.of ? s.of(w) : w[real], n = sum(list || []), name = L.of(set);
+    const real = key === 'co' && !index.price?.co?.ready ? 'cr' : key, set = index.price?.[real] || {}, list = s.one ? (w[key] > 0 && set.unitTh ? [w[key]] : null) : s.of ? s.of(w) : w[real], n = sum(list || []), name = L.of(set);
     if (!(n > 0)) { if (!s.one && name) missing.push(name); continue; }
     const from = s.one ? 0 : set.upper ?? s.upper, words = s.names ? L(...s.names) : L(set.tiersTh, set.tiersEn) || [], upper = sum(list.slice(from)), v = w[s.mid]?.[0] ?? w[s.mid], per = L.of(set, 'per'), cut = `${numberText(s.cut || set.cuts?.[from - 1], lang)} ${per}`, scale = scaleOf(index, level, s.scale), tiers = s.one ? null : list.map((x, i) => ({word: words[i], n: x, upper: i >= from}));
-    shown.push({key, d: s.d, name, per, what: L.of(set, 'what'), asOf: set.asOf, covers: level === 'TH' && set.covers?.provinces.length, unit: x => L(set.unitTh, unitFor(x, set.unitEn, 'en')), tiers, n, upper, share: s.share, own: Boolean(s.hero), core: core.includes(key), scale,
-      hero: s.hero ? L(...s.hero) : s.cut ? L(`ราคาเกิน ${cut}`, `over ${cut}`) : L(`ราคาตั้งแต่ ${cut} ขึ้นไป`, `at ${cut} or more`), p: upper > 0 && n >= (s.least || 0) ? percentileOf(scale, s.share ? (100 * upper) / n : upper) : null, mid: finite(v) ? [v, L.of(index.price?.[s.mid], 'unit')] : null});
+    shown.push({key, d: s.d, name, per, what: L.of(set, 'what'), asOf: set.asOf, covers: level === 'TH' && set.covers?.provinces.length, unit: x => L(set.unitTh, unitFor(x, set.unitEn, 'en')), tiers, n, upper, share: s.share, own: Boolean(s.hero), core: core.includes(key), quiet: s.quiet, scale,
+      hero: s.hero ? L(...s.hero) : s.cut ? L(`ราคาเกิน ${cut}`, `over ${cut}`) : L(`${s.word?.[0] || 'ราคา'} ${cut} ขึ้นไป`, `${s.word?.[1] || ''}at ${cut} or more`), p: upper > 0 && n >= (s.least || 0) ? percentileOf(scale, s.share ? (100 * upper) / n : upper) : null, mid: finite(v) ? [v, L.of(index.price?.[s.mid], 'unit')] : null});
   }
   return {shown: shown.sort((a, b) => rank(a.key) - rank(b.key) || (b.p ?? -1) - (a.p ?? -1)), missing};
 }
@@ -190,10 +195,10 @@ const comparable = cfg => cfg?.grade === 'A' || cfg?.grade === 'B';
 /** None, or far too few, is a finding only where the register is complete and the page's other rows (`own.also`) hold none. */
 export const proven = (cfg, own) => cfg?.grade === 'A' && own?.also === 0;
 /** The count against the 20 areas most alike: lo–hi is their middle half, in whole numbers. */
-export function rivalsOf(rec, index, level, id, own) {
-  const cfg = index?.datasets?.[id] || {}, counted = countOf(rec, id), n = counted, placed = level === 'TH' || !cfg.count?.compare || cfg.count.compare.includes(level), [lo, mid, hi] = ((comparable(cfg) && placed && counted != null && rec.x?.[id]) || []).map(Math.round);
-  const pop = rec?.p?.[0], per10k = n > 0 && pop > 0 ? (n * 1e4) / pop : null, scale = scaleOf(index, level, `c10k:${id}`), side = lo == null ? null : counted < lo ? 'under' : counted > hi ? 'over' : 'in';
-  return {n: placed || n > 0 ? n : null, placed, atLeast: cfg.grade === 'C' || !placed, out: rec?.c?.[id] === null, fit: comparable(cfg) && placed, lo, mid, hi, side, far: side === 'under' && counted < lo * LIMITS.far, per10k, scale, p10k: per10k == null || !comparable(cfg) || !placed ? null : percentileOf(scale, per10k)};
+export function rivalsOf(rec, index, level, id, own, apart = false) {
+  const cfg = index?.datasets?.[id] || {}, fair = comparable(cfg) && !apart, counted = countOf(rec, id), n = counted, placed = level === 'TH' || !cfg.count?.compare || cfg.count.compare.includes(level), [lo, mid, hi] = ((fair && placed && counted != null && rec.x?.[id]) || []).map(Math.round);
+  const pop = rec?.p?.[0], per10k = n > 0 && pop > 0 && !apart && cfg.count?.rate !== false ? (n * 1e4) / pop : null, scale = scaleOf(index, level, `c10k:${id}`), side = lo == null ? null : counted < lo ? 'under' : counted > hi ? 'over' : 'in';
+  return {n: placed || n > 0 ? n : null, placed, atLeast: cfg.grade === 'C' || !placed, out: rec?.c?.[id] === null, fit: fair && placed, apart, lo, mid, hi, side, far: side === 'under' && counted < lo * LIMITS.far, per10k, scale, p10k: per10k == null || !fair || !placed ? null : percentileOf(scale, per10k)};
 }
 export function brandsOf(own, n) {
   const list = (own?.brands || []).map(([name, v]) => ({name: String(name || '').trim(), n: v})).filter(b => b.name && b.n > 0).sort((a, b) => b.n - a.n), total = Math.max(n || 0, sum(list.map(b => b.n))), top = list.slice(0, 4);
@@ -257,7 +262,7 @@ export const hoursText = (r, lang) => `${hh(r.from)}–${hh(r.to)}${lang === 'en
 /* --- opportunity, obstacle, risk --- */
 
 /** A province's series in plain words (a flow by its first part), and what it means to a business. */
-const PLAIN = {'births-deaths': ['เด็กเกิดใหม่', 'Births'], companies: ['นิติบุคคลจดทะเบียนใหม่', 'New companies'], moves: ['คนย้ายเข้า', 'People moving in']};
+const PLAIN = {'births-deaths': ['เด็กเกิดใหม่', 'Births'], companies: ['นิติบุคคลจดทะเบียนใหม่', 'New companies'], moves: ['คนย้ายเข้า', 'New arrivals']};
 const MEANS = {births: ['ลูกค้าเด็กเล็กรุ่นต่อไป', 'the next small children'], companies: ['กิจการใหม่ที่อาจเป็นลูกค้า', 'new businesses to serve'], visitors: ['ลูกค้าจากนอกพื้นที่', 'customers from outside'], vehicles: ['คนที่พร้อมซื้อของชิ้นใหญ่', 'people ready for a big purchase'], employment: ['คนมีรายได้ประจำ', 'people with a wage'],
   moves: ['ลูกค้าหน้าใหม่', 'new customers'], electricity: ['บ้านและกิจการที่ใช้งานอยู่', 'homes and businesses in use'], local: ['งบที่ท้องถิ่นใช้ได้', 'local budgets'], condo: ['ห้องใหม่ที่จะมีคนอยู่', 'new homes to fill'], health: ['คนที่ดูแลคนไข้และสั่งยา', 'who treat and prescribe']};
 export function trendRows(docs, at, lang) {
@@ -268,6 +273,7 @@ export function trendRows(docs, at, lang) {
     return [{id, doc, at, chip, name: name + (at === 'TH' ? '' : L('ทั้งจังหวัด', ' in the province')), means: L.of(MEANS[id.split('-')[0]]), d: direction(doc, at, {chip, part})}];
   });
 }
+const changeAt = level => (level === 'TH' ? LIMITS.changeTH : LIMITS.change);
 const spanText = (d, L) => (d.grain === 'month' ? L('(12 เดือนล่าสุดเทียบ 12 เดือนก่อน)', '(latest 12 months against the 12 before)') : L(`(ปี ${when(d.latest.end, 'th')} เทียบปี ${when(d.base.start, 'th')})`, `(${d.latest.end} against ${d.base.start})`));
 const whoOf = (g, L) => (g === 't' ? L('คนอยู่', 'residents') : L(`คนอายุ ${GROUPS[g][0]}`, `people aged ${GROUPS[g][1]}`));
 const groupWord = (g, {index, L}) => { const d = index.day?.[g.id], name = d ? '' : setName(index, GROUP[g.id]?.[2] || '', L); return g.id === 'pop' ? L('คน', 'people') : d ? L(d.th, unitFor(g.v, d.en.toLowerCase(), 'en')) : L(name, name.toLowerCase()); };
@@ -277,10 +283,10 @@ const verdict = () => {
   return {say: (kind, id, to, strength, lead, line, pre = '') => lists[kind].push({id, to, strength, pre, lead, line}),
     done: flip => ({...Object.fromEntries(Object.entries(lists).map(([k, l]) => [k, l.sort((a, b) => b.strength - a.strength).slice(0, LIMITS.shown)])), flip})};
 };
-function sharedLines(v, {rec, L, lang, group, cfg, num, unit}, count, where = '') {
+function sharedLines(v, {rec, level, L, lang, group, cfg, num, unit}, count, where = '') {
   for (const g of new Set([group, 't'])) {
     const a = aheadOf(rec, g), up = a?.pct > 0;
-    if (!a || Math.abs(a.pct) < LIMITS.change || (up && g !== group)) continue;
+    if (!a || Math.abs(a.pct) < changeAt(level) || (up && g !== group)) continue;
     const to = num(round3(a.value)), y = when(a.year, lang);
     v.say(up ? 'opportunity' : 'risk', `ahead-${g}`, 'change', Math.abs(a.pct) / 25 + (g === group ? 0.2 : 0), signed(a.pct), L(`${up ? 'เป็น' : 'เหลือ'}ราว ${to} คนในปี ${y} (ประมาณการ)`, `to about ${to} by ${y} (projected)`), whoOf(g, L) + where);
   }
@@ -288,35 +294,35 @@ function sharedLines(v, {rec, L, lang, group, cfg, num, unit}, count, where = ''
 }
 const bandText = (r, num) => (r.lo === r.hi ? num(r.hi) : `${num(r.lo)}–${num(r.hi)}`);
 /** What would change the answer: the nearest edge of the range of the dataset's own count and the residents that would put it there; else the main ages turning. */
-export function flipOf({rivals: r, rec, group, cfg, L, num, unit, own, name}) {
+export function flipOf({rivals: r, rec, level, group, cfg, L, num, unit, own, name}) {
   const k = v => `${num(v)} ${unit(v)}`, a = aheadOf(rec, group), f = r.n / (r.side === 'over' ? r.hi : r.lo), pop = rec.p?.[0], people = pop > 0 && f < LIMITS.stretch && f > 1 / LIMITS.stretch ? num(round3(pop * f)) : '', more = r.hi + 1 - r.n, less = r.n + 1 - r.lo;
-  if (r.side && (cfg.mode === 'market' || r.side === 'under')) {
+  if (r.side && r.hi > 0 && (cfg.mode === 'market' || r.side === 'under')) {
     if (r.far && !proven(cfg, own)) return L(`พบ${name}จริงตั้งแต่ ${k(r.lo)}ขึ้นไป`, `${k(r.lo)} or more are found on site`);
-    if (r.side === 'over') return L(`${name}ลดลงราว ${k(r.n - r.hi)}${people && ` หรือคนอยู่เพิ่มถึงราว ${people} คน`}`, `about ${k(r.n - r.hi)} close${people && `, or residents reach about ${people}`}`);
-    if (r.side === 'under') return L(`มี${name}เพิ่มราว ${k(r.lo - r.n)}${people && ` หรือคนอยู่ลดเหลือราว ${people} คน`}`, `about ${k(r.lo - r.n)} more open${people && `, or residents fall to about ${people}`}`);
-    return more <= less || !r.lo ? L(`มี${name}เพิ่มราว ${k(more)} จนเกิน ${k(r.hi)}`, `about ${k(more)} more open, past ${num(r.hi)}`) : L(`${name}ลดลงราว ${k(less)} จนต่ำกว่า ${k(r.lo)}`, `about ${k(less)} close, to under ${num(r.lo)}`);
+    if (r.side === 'over') return cfg.lasting ? people && L(`คนอยู่เพิ่มถึงราว ${people} คน`, `residents reach about ${people}`) : r.n - r.hi > r.n / 3 ? '' : L(`${name}ลดลงราว ${k(r.n - r.hi)}${people && ` หรือคนอยู่เพิ่มถึงราว ${people} คน`}`, `there are about ${num(r.n - r.hi)} fewer ${unit(r.n - r.hi)}${people && `, or residents reach about ${people}`}`);
+    if (r.side === 'under') return L(`มี${name}เพิ่มราว ${k(r.lo - r.n)}${people && ` หรือคนอยู่ลดเหลือราว ${people} คน`}`, `there are about ${num(r.lo - r.n)} more ${unit(r.lo - r.n)}${people && `, or residents fall to about ${people}`}`);
+    return more <= less || !r.lo || cfg.lasting ? L(`มี${name}เพิ่มราว ${k(more)} จนเกิน ${k(r.hi)}`, `there are about ${num(more)} more ${unit(more)}, past ${num(r.hi)}`) : L(`${name}ลดลงราว ${k(less)} จนต่ำกว่า ${k(r.lo)}`, `there are about ${num(less)} fewer ${unit(less)}, under ${num(r.lo)}`);
   }
-  return !a || Math.abs(a.pct) < 0.05 ? '' : L(`${whoOf(group, L)}${a.pct < 0 ? 'กลับมาเพิ่มขึ้น' : 'เริ่มลดลง'} (ตอนนี้ประมาณการ ${signed(a.pct)} ถึงปี ${when(a.year, 'th')})`, `${whoOf(group, L)} start to ${a.pct < 0 ? 'grow' : 'fall'} (now projected ${signed(a.pct)} to ${a.year})`);
+  return !a || Math.abs(a.pct) < changeAt(level) ? '' : L(`${whoOf(group, L)}${a.pct < 0 ? 'กลับมาเพิ่มขึ้น' : 'เริ่มลดลง'} (ตอนนี้ประมาณการ ${signed(a.pct)} ถึงปี ${when(a.year, 'th')})`, `${whoOf(group, L)} start to ${a.pct < 0 ? 'grow' : 'fall'} (now projected ${signed(a.pct)} to ${a.year})`);
 }
 export function verdictOf(m) {
   const {rec, index, level, cfg, L, lang, prices, rivals: r, near, tiles, week, trends, noun, many, name, num, unit, brands, own} = m, X = LIMITS, v = verdict(), of = x => standing(x.p, lang, x.scale, level), sure = proven(cfg, own), here = near.filter(x => x.state === 'here'), core = cfg.core || {};
   if (cfg.mode !== 'base' && r.n != null) {
     const lead = `${num(r.n)} ${unit(r.n)}`, band = r.side && `${bandText(r, num)} ${unit(r.hi)}`, peers = (th, en) => L(`${th}${noun}ที่คล้ายกันที่สุด ${m.alike} แห่ง ซึ่งส่วนใหญ่มี ${band}`, `${en} the ${m.alike} most similar ${many}, most with ${band}`);
-    if (r.side === 'over' && cfg.mode === 'market') v.say('obstacle', 'count', 'rivals', (r.n - r.hi) / Math.max(1, r.hi) + 0.3, lead, peers('มากกว่า', 'more than'));
+    if (r.side === 'over' && r.n >= X.least && cfg.mode === 'market') v.say('obstacle', 'count', 'rivals', (r.n - r.hi) / Math.max(1, r.hi) + 0.3, lead, peers('มากกว่า', 'more than'));
     if (r.side === 'under' && (!r.far || sure)) v.say('opportunity', 'count', 'rivals', (r.lo - r.n) / r.lo + 0.3, lead, peers('น้อยกว่า', 'fewer than'));
-    else if (r.far || (!r.n && !sure)) v.say('risk', 'check', 'rivals', r.side === 'in' ? 0.2 : 0.5, lead, L(`${r.n ? `น้อยกว่า${noun}ที่คล้ายกันมาก` : `ยังไม่พบในทะเบียน${own?.also > 0 ? ` แต่มีอีก ${num(own.also)} รายการที่ยังไม่นับ` : ''}`} ตรวจของจริงก่อน${band ? ` (${noun}ที่คล้ายกันส่วนใหญ่มี ${band})` : ''}`,
+    else if (r.far || (!r.n && !sure && r.side !== 'in' && cfg.grade !== 'C' && !(cfg.grade === 'A' && cfg.mode === 'service'))) v.say('risk', 'check', 'rivals', r.side === 'in' ? 0.2 : 0.5, lead, L(`${r.n ? `น้อยกว่า${noun}ที่คล้ายกันมาก` : `ยังไม่พบในทะเบียน${own?.also > 0 ? ` แต่มีอีก ${num(own.also)} รายการที่ยังไม่นับ` : ''}`} ตรวจของจริงก่อน${band ? ` (${noun}ที่คล้ายกันส่วนใหญ่มี ${band})` : ''}`,
       `${r.n ? `far fewer than similar ${many}` : `in the register${own?.also > 0 ? `, and ${num(own.also)} more records are not counted` : ''}`}: check on site first${band ? ` (similar ${many} mostly have ${band})` : ''}`));
     if (!r.n && sure && here.length >= X.neighbours) v.say('opportunity', 'near', 'rivals', 0.4 + here.length / 20, L(`${here.length} จาก ${near.length} อย่าง`, `${here.length} of ${near.length}`), L(`ที่มักอยู่ใกล้${name}มีที่นี่แล้ว แต่ยังไม่มี${name}`, `kinds of place that usually stand near are here, but no ${name} yet`));
   }
   sharedLines(v, m, r.n);
   // prices and day groups: the ones this dataset lives on; any, while its settings name none
-  for (const x of prices.shown) if (x.p >= X.upper && (x.core || !core.price)) v.say('opportunity', `price-${x.key}`, 'price', (x.p - X.upper) / 40 + (x.core ? 0.35 : 0), `${num(x.upper)} ${x.unit(x.upper)}`, `${x.hero}${L(' ', ', ')}${of(x)}`, x.own ? '' : L(setName(index, x.d, L), ''));
-  for (const g of tiles.flatMap(t => t.here)) if (g.p >= X.upper && [...PEOPLE, 'rm'].includes(g.id) && (core.day?.includes(g.id) ?? true)) v.say('opportunity', `day-${g.id}`, 'who', (g.p - X.upper) / 40 + 0.3, `${num(g.v)} ${groupWord(g, m)}`, of(g));
+  for (const x of prices.shown) if (!x.quiet && x.p >= X.upper && (x.core || !core.price || cfg.mode === 'base')) x.upper >= X.tier && !(x.d === m.id && PRICE[x.key].one) && v.say('opportunity', `price-${x.key}`, 'price', (x.p - X.upper) / 40 + (x.core ? 0.35 : 0), `${num(x.upper)} ${x.unit(x.upper)}`, `${x.hero}${L(' ', ', ')}${of(x)}`, x.own ? '' : L(PRICE[x.key].short || setName(index, x.d, L), ''));
+  for (const g of tiles.flatMap(t => t.here)) if (g.p >= X.upper && g.v >= X.crowd && [...PEOPLE, 'rm'].includes(g.id) && (cfg.mode === 'base' || (core.day?.includes(g.id) ?? true))) v.say('opportunity', `day-${g.id}`, 'who', (g.p - X.upper) / 40 + 0.3, `${num(g.v)} ${groupWord(g, m)}`, of(g));
   const pop = readGroup('pop', rec, index, level), dens = fieldValue(rec, 'density'), dp = percentileOf(scaleOf(index, level, 'density'), dens);
   if (pop.p != null && dp != null && pop.p < X.lower && dp < X.lower) v.say('obstacle', 'thin', 'who', (X.lower - pop.p) / X.lower + 0.2, `${num(pop.v)} ${L('คน', 'people')}`, L(`อยู่ที่นี่ ${of(pop)} และอยู่ห่างกัน ${num(dens)} คนต่อ ตร.กม.`, `live here, ${of(pop)}, ${num(dens)} to a km²`));
   const b = brands?.top[0], all = brands?.total;
   if (all >= X.brandFrom && b.share >= X.brandShare) v.say('obstacle', 'brand', 'rivals', b.share, whole(b.share), L(`เป็นแบรนด์เดียวคือ ${b.name} (${num(b.n)} จาก ${num(all)} ${unit(all)})`, `are one brand, ${b.name} (${num(b.n)} of ${num(all)})`));
-  const wd = cfg.mode === 'market' ? weekdayShare(week, cfg.hours) : null, days = wd >= X.weekdays ? [wd, 'วันจันทร์–ศุกร์ วันหยุด', 'Monday–Friday, so weekends'] : wd != null && 1 - wd >= X.weekends ? [1 - wd, 'วันเสาร์–อาทิตย์ วันธรรมดา', 'Saturday and Sunday, so weekdays'] : null;
+  const wd = cfg.mode === 'market' ? weekdayShare(week, cfg.hours) : null, days = wd >= X.weekdays && wd < 0.995 ? [wd, 'วันจันทร์–ศุกร์ วันหยุด', 'Monday–Friday, so weekends'] : wd != null && 1 - wd >= X.weekends ? [1 - wd, 'วันเสาร์–อาทิตย์ วันธรรมดา', 'Saturday and Sunday, so weekdays'] : null;
   if (days) v.say('obstacle', 'week', 'week', Math.abs(wd - 0.71) * 3, whole(days[0]), L(`ของช่วงที่น่าจะขายได้อยู่ใน${days[1]}จึงน่าจะเงียบ (สมมติฐาน)`, `of the likely demand falls on ${days[2]} look quiet (hypothesis)`));
   if (rec.d.un >= 2 * Math.max(rec.d.st || 0, rec.d.fw || 0, 1000) && countOf(rec, 'university') === 1) v.say('risk', 'single', 'who', 0.6, `${num(rec.d.un)} ${L('นักศึกษา', 'students')}`, L('ของมหาวิทยาลัยแห่งเดียว เป็นกลุ่มใหญ่สุดตอนกลางวัน ที่นี่จึงขึ้นกับที่นั่น', 'of one university are the largest group by day: this place depends on it'));
   for (const t of trends) if (t.d.state === 'down' && finite(t.d.pct)) v.say('risk', `trend-${t.id}`, 'change', -t.d.pct / 40, signed(t.d.pct), spanText(t.d, L), t.name);
@@ -336,15 +342,22 @@ const linkTo = (id, at, lang, more = '') => {
 const PART = {who: ['people', 'ใครอยู่ที่นี่', 'Who is here', 'ใครอยู่', 'People'], price: ['fee', 'กำลังซื้อ', 'Purchasing power', 'กำลังซื้อ', 'Prices'], rivals: ['compare', 'แข่งขันและเกื้อกูล', 'Competition and support', 'แข่งขัน', 'Rivals'], enough: ['compare', 'พอไหม', 'Is there enough?', 'พอไหม', 'Enough?'],
   around: ['distance', 'รอบจุดนี้', 'Around this point', 'รอบจุด', 'Around'], inside: ['condominium', 'ในอาคารนี้', 'In this building', 'ในอาคาร', 'Inside'], week: ['date', 'ช่วงไหนน่าจะคึก', 'When it is likely busy', 'ช่วงคึก', 'Hours'], change: ['up', 'จากอดีตถึงอนาคต', 'From the past ahead', 'อนาคต', 'Ahead']};
 const partOf = (key, cfg) => PART[key === 'rivals' && cfg?.mode === 'service' ? 'enough' : key];
+/** What a dataset is, before its packs are read, so that no word at the top of a page changes when they come (their own `mode`; a test of Administrative Area holds the two together). One without a row is a market whose places are no shops. */
+export const KINDS = Object.freeze({service: 'artsedutainment governmentoffice hospital park school temple transit university', base: 'administrativearea commercialdistrict landexpropriation population road',
+  shop: 'apparel beautystores camera carservice furniture goldshops grocery hobbystores luxurybrands massagespa nail opticalshops pet pharmacy restaurant salonbarber sportstores'});
+export const AHEAD = 2030;   // the year the packs' projection ends in, held by the same test
+const kindOf = id => Object.keys(KINDS).find(k => ` ${KINDS[k]} `.includes(` ${id} `)) || 'market';
 const block = ({L, cfg}, key, tag, body, src, title = '') => { const [icon, th, en] = partOf(key, cfg); return `<section class="mk-block" id="mk-${key}" data-block="${key}" aria-labelledby="mk-${key}-h"><h4 class="mk-h" id="mk-${key}-h" tabindex="-1">${ico(icon)}<span>${esc(title || L(th, en))}</span>${tag ? `<span class="mk-badge">${esc(tag)}</span>` : ''}</h4>${body}<p class="mk-src">${esc(src)}</p></section>`; };
-const source = ({index, L, lang, boundary}, ids, first = '') => { const names = [...new Set(ids)].map(id => setName(index, id, L)).filter(Boolean), rest = names.length - 4; return [first, names.length ? `${names.slice(0, 4).join(', ')}${rest > 0 ? L(` และอีก ${rest} ชุด`, ` and ${rest} more`) : ''} ${L('ใน', 'in')} CityMETER ${when(index.builtOn, lang)}` : '', boundary].filter(Boolean).join(' · '); };
+const source = ({index, L, lang, boundary}, ids, first = '') => { const names = [...new Set(ids)].map(id => setName(index, id, L)).filter(Boolean), rest = names.length - 4; return [first, names.length ? `${names.slice(0, 4).join(', ')}${rest > 0 ? L(` และอีก ${rest} ชุด`, ` and ${rest} more`) : ''} ${L('ใน CityMETER รวมชุดเมื่อ', 'in CityMETER, put together on')} ${when(index.builtOn, lang)} ${L('(วันที่ของแต่ละชุดอยู่ท้ายส่วนนี้)', '(each set’s own date is at the end)')}` : '', boundary].filter(Boolean).join(' · '); };
 const rowsHtml = (cls, rows) => `<ul class="mk-rows${cls}">${rows.map(([label, share, n, more = '', main]) => `<li${main ? ' class="is-main"' : ''}><span>${label}</span><i aria-hidden="true">${share == null ? '' : `<u style="width:${Math.max(2, Math.round(share * 100))}%"></u>`}</i><b>${esc(n)}</b>${more ? `<small>${esc(more)}</small>` : ''}</li>`).join('')}</ul>`;
 const switchHtml = (label, kind, list, on) => `<div class="mk-switch" role="group" aria-label="${esc(label)}">${list.map(([v, t]) => `<button type="button" data-mk="${kind}" data-value="${v}" aria-pressed="${v === on}">${esc(t)}</button>`).join('')}</div>`;
 const ANSWER = ['', 'โอกาส · อุปสรรค · ความเสี่ยง', 'Opportunity · obstacle · risk'], LISTS = [['opportunity', 'โอกาส', 'Opportunity'], ['obstacle', 'อุปสรรค', 'Obstacle'], ['risk', 'ความเสี่ยง', 'Risk']];
+const lineHtml = (x, before = '') => `<button type="button" class="mk-line-to" data-mk="go" data-value="${x.to}"><span>${before}${x.pre ? `${esc(x.pre)} ` : ''}<b>${esc(x.lead)}</b> ${esc(x.line)}</span></button>`;
+/** The strongest finding of some lists; what a register lacks is none. */
+const strongest = (verdict, kinds) => kinds.flatMap(kind => verdict[kind].map(x => ({...x, kind}))).filter(x => x.id !== 'register' && x.id !== 'check').sort((a, b) => b.strength - a.strength)[0];
 function verdictBlock({verdict: v, L}) {
   const none = LISTS.filter(([k]) => !v[k].length);
-  const line = x => `<button type="button" class="mk-line-to" data-mk="go" data-value="${x.to}"><span>${x.pre ? `${esc(x.pre)} ` : ''}<b>${esc(x.lead)}</b> ${esc(x.line)}</span></button>`;
-  return `<section class="mk-verdict" aria-labelledby="mk-verdict-h"><h4 class="mk-h" id="mk-verdict-h"><span>${L.t(...ANSWER.slice(1))}</span><span class="mk-badge">${L.t('ข้อสรุปจากข้อมูล', 'Inference')}</span></h4><ul class="mk-lists">${LISTS.filter(([k]) => v[k].length).map(([k, th, en]) => `<li class="is-${k}"><h5><i class="mk-cue" aria-hidden="true"></i>${L.t(th, en)}</h5>${v[k].map(line).join('')}</li>`).join('')}</ul>${none.length ? `<p class="mk-note">${L.t(`${none.map(x => x[1]).join(' · ')}: ยังไม่พบข้อที่เด่นพอ`, `${none.map((x, i) => (i ? x[2].toLowerCase() : x[2])).join(', ')}: nothing stands out enough`)}</p>` : ''}${v.flip ? `<p class="mk-flip">${L.t(`คำตอบนี้จะเปลี่ยนเมื่อ${v.flip}`, `This answer changes when ${v.flip}`)}</p>` : ''}</section>`;
+  return `<section class="mk-verdict" aria-labelledby="mk-verdict-h"><h4 class="mk-h" id="mk-verdict-h"><span>${L.t(...ANSWER.slice(1))}</span><span class="mk-badge">${L.t('ข้อสรุปจากข้อมูล', 'Inference')}</span></h4><ul class="mk-lists">${LISTS.filter(([k]) => v[k].length).map(([k, th, en]) => `<li class="is-${k}"><h5><i class="mk-cue" aria-hidden="true"></i>${L.t(th, en)}</h5>${v[k].map(x => lineHtml(x)).join('')}</li>`).join('')}</ul>${none.length ? `<p class="mk-note">${L.t(`${none.map(x => x[1]).join(' · ')}: ยังไม่พบข้อที่เด่นพอ`, `${none.map((x, i) => (i ? x[2].toLowerCase() : x[2])).join(', ')}: nothing stands out enough`)}</p>` : ''}${v.flip ? `<p class="mk-flip">${L.t(`คำตอบนี้จะเปลี่ยนเมื่อ${v.flip}`, `This answer changes when ${v.flip}`)}</p>` : ''}</section>`;
 }
 
 /* --- the blocks of an area --- */
@@ -393,20 +406,20 @@ function rangeHtml(r, {L, num}) {
   return `<div class="mk-range"><span class="mk-here" style="--x:${x(r.n)}">${L.t('ที่นี่', 'here')} <b>${esc(num(r.n))}</b></span><span class="mk-line"><i class="mk-band" style="left:${x(r.lo)}%;width:${Math.max(1, x(r.hi) - x(r.lo)).toFixed(1)}%"></i><i class="mk-tick" style="left:${x(r.mid)}%"></i><i class="mk-dot" style="left:${x(r.n)}%"></i></span><span class="mk-here is-most" style="--x:${((x(r.lo) + x(r.hi)) / 2).toFixed(1)}">${esc(most)}</span></div>`;
 }
 const NEAR = {here: ['มี', ''], few: ['มีน้อย', 'few:'], none: ['ไม่พบ', 'none'], unknown: ['ยังไม่มีข้อมูล', 'no data']};
-const nearHtml = ({L, lang, index, at, num, cfg}, list, tail = () => '') => (!list.length ? '' : `${L.sub(`มักอยู่ใกล้${cfg.th} ที่นี่มีไหม`, 'Usually near these places: is it here?')}<ul class="mk-near">${list.map(x => `<li class="is-${x.state}"><a href="${esc(linkTo(x.id, at, lang))}">${ico(x.id)}<span>${esc(setName(index, x.id, L))}</span><small>${esc([L(...NEAR[x.state]), x.n ? num(x.n) : ''].filter(Boolean).join(' ') + tail(x))}</small></a></li>`).join('')}</ul>`);
+const nearHtml = ({L, lang, index, at, num, cfg, level}, list, tail = () => '') => (!list.length ? '' : `${level === 'TH' ? L.sub(`มักอยู่ใกล้${cfg.th}`, 'Usually near these places') : L.sub(`มักอยู่ใกล้${cfg.th} ที่นี่มีไหม`, 'Usually near these places: is it here?')}<ul class="mk-near">${list.map(x => `<li class="is-${x.state}"><a href="${esc(linkTo(x.id, at, lang))}">${ico(x.id)}<span>${esc(setName(index, x.id, L))}</span>${level === 'TH' ? '' : `<small>${esc([L(...NEAR[x.state]), x.n ? num(x.n) : ''].filter(Boolean).join(' ') + tail(x))}</small>`}</a></li>`).join('')}</ul>`);
 function rivalBlock(m) {
-  const {rivals: r, cfg, id, level, L, lang, noun, many, near, brands, load, names, num, alike, rec, own, unit, parent, province} = m, above = parent?.u?.[id], per = r.per10k < 10 ? +r.per10k?.toFixed(1) : num(r.per10k), like = (th, en) => L.t(`${th}${noun}ที่คล้ายกัน`, `${en} similar ${many}`);
+  const {rivals: r, cfg, id, level, L, lang, noun, many, near, brands, load, names, num, alike, rec, own, unit, parent, province} = m, above = parent?.u?.[id], base = r.per10k >= 0.1 ? 1e4 : r.per10k >= 0.01 ? 1e5 : 1e6, rate = (r.per10k * base) / 1e4, per = rate < 10 ? +rate.toFixed(1) : num(rate), like = (th, en) => L.t(`${th}${noun}ที่คล้ายกัน`, `${en} similar ${many}`);
   if (cfg.mode === 'base') return '';
   const say = !r.n ? L.t('ยังไม่พบในทะเบียน', 'in the register') : r.side === 'over' ? like('มากกว่า', 'more than') : r.side === 'under' ? like('น้อยกว่า', 'fewer than') : r.side ? like('ใกล้เคียง', 'about as many as') : level === 'TH' ? L.t('ทั้งประเทศ', 'in the country') : L.t('ที่นี่', 'here');
-  const head = r.out ? L.note('ทะเบียนนี้ยังไม่ครอบคลุมจังหวัดนี้ จึงไม่บอกว่ามีหรือขาด', 'This register does not cover the province yet, so it says neither how many nor how few') : r.n == null ? L.note(`ทะเบียนนี้ยังระบุได้ไม่ถึงระดับ${noun}`, `This register cannot place its records in ${many} yet`)
-    : hero(`${r.atLeast && r.n ? L('อย่างน้อย ', 'At least ') : ''}${num(r.n)} ${unit(r.n)}`, say) + (r.side ? rangeHtml(r, m) : '') + (r.n || proven(cfg, own) ? '' : L.note('ไม่พบในทะเบียนไม่ได้แปลว่าไม่มี ตรวจของจริงก่อน', 'None in the register does not mean none on the street: check on site first'))
-      + (r.side && names.length ? `<p class="mk-note">${L.t(`คล้ายที่สุดใน ${num(alike)} แห่ง: `, `Most alike of the ${num(alike)}: `)}${names.map(x => `<a href="${esc(x.href)}" data-mk="open" data-at="${esc(x.at)}">${esc(x.name)}</a>`).join(' · ')}</p>` : r.fit && rec.sx ? L.note(`ยังไม่มี${noun}ที่คล้ายพอจะเทียบ`, `No ${many} are alike enough to compare`) : '')
-      + (r.per10k > 0 ? `<p class="mk-rate"><span>${L.t(`${per} ${unit(1)}ต่อคนอยู่ 10,000 คน`, `${per} per 10,000 residents`)}</span>${r.p10k == null ? '' : level5(r.p10k, standing(r.p10k, lang, r.scale, level))}</p>` : '')
+  const head = r.out ? L.note(...[['ทะเบียนนี้ยังไม่ครอบคลุมจังหวัดนี้ จึงไม่บอกว่ามีหรือขาด', cfg.covers?.th], ['This register does not cover the province yet, so it says neither how many nor how few', cfg.covers?.en]].map(x => x.filter(Boolean).join(' · '))) : r.n == null ? L.note(`ยังไม่พบใน${noun}นี้ แต่บางรายการยังไม่รู้${noun} จึงยังบอกไม่ได้ว่าไม่มี`, `None found here yet, but some records have no known ${m.level === 'S' ? 'subdistrict' : 'district'}, so this does not mean none`)
+    : hero(`${r.atLeast && r.n ? L('อย่างน้อย ', 'At least ') : ''}${num(r.n)} ${unit(r.n)}`, `${say} · ${esc(L(cfg.th, cfg.en))}`) + (r.side ? rangeHtml(r, m) : '') + (r.n || proven(cfg, own) || (cfg.grade === 'A' && cfg.mode === 'service') ? '' : L.note('ไม่พบในทะเบียนไม่ได้แปลว่าไม่มี ตรวจของจริงก่อน', 'None in the register does not mean none on the street: check on site first'))
+      + (r.apart ? `<p class="mk-note">${esc(L.of(cfg.apart))}</p>` : '') + (r.side && names.length ? `<p class="mk-note">${L.t(`คล้ายที่สุดใน ${num(alike)} แห่ง: `, `Most alike of the ${num(alike)}: `)}${names.map(x => `<a href="${esc(x.href)}" data-mk="open" data-at="${esc(x.at)}">${esc(x.name)}</a>`).join(' · ')}</p>` : r.fit && rec.sx ? L.note(`ยังไม่มี${noun}ที่คล้ายพอจะเทียบ`, `No ${many} are alike enough to compare`) : '')
+      + (r.per10k > 0 ? `<p class="mk-rate"><span>${L.t(`${per} ${unit(1)}ต่อคนอยู่ ${num(base)} คน`, `${per} per ${num(base)} residents`)}</span>${r.p10k == null ? '' : level5(r.p10k, standing(r.p10k, lang, r.scale, level))}</p>` : '')
       + (!r.atLeast ? '' : cfg.grade === 'C' ? `<p class="mk-note">${esc(L.of(cfg.gradeWhy))}</p>` : L.note(`บางรายการยังไม่รู้${noun} จึงนับเป็นขอบล่างและไม่เทียบกับที่อื่น`, `Some records have no known ${noun}, so this is a lower bound and is not compared`))
       + (above ? L.note(`อีก ${num(above)} ${unit(1)}รู้แค่ระดับ${areaNoun(level === 'S' ? 'D' : 'P', province, 'th')}`, `${num(above)} more are known only by ${level === 'S' ? 'district' : 'province'}`) : '');
   const rows = load?.rows || [], top = Math.max(...rows.map(x => x.v)), serve = rows.length ? L.sub(...load.label) + rowsHtml('', rows.map(x => [x.at === m.at ? L.t('ที่นี่', 'Here') : esc(m.nameOf(x.at)), x.v / top, `${r.atLeast ? '≤ ' : ''}${num(x.v < 100 ? Math.round(x.v * 10) / 10 : Math.round(x.v))}`, '', x.at === m.at])) : '';
-  const brand = !brands ? '' : L.sub('แบรนด์ที่มีมากที่สุดที่นี่', 'The brands with the most places here') + rowsHtml(' has-more', [...brands.top.map((x, i) => [esc(x.name), x.share, num(x.n), whole(x.share), !i]), ...(brands.rest > 0 ? [[brands.others ? L.t(`อีก ${num(brands.others)} แบรนด์และร้านอื่น`, `${num(brands.others)} more brands and others`) : L.t('ที่ไม่ระบุแบรนด์', 'without a brand'), null, num(brands.rest), whole(brands.rest / brands.total)]] : [])]);
-  return block(m, 'rivals', '', `${head}${serve}${brand}${nearHtml(m, near)}`, source(m, near.map(x => x.id), `${L(cfg.sourceTh, cfg.sourceEn) || setName(m.index, id, L)} ${when(cfg.asOf, lang)}`));
+  const brand = !brands || own?.listed ? '' : L.sub('แบรนด์ที่มีมากที่สุดที่นี่', 'The brands with the most places here') + rowsHtml(' has-more', [...brands.top.map((x, i) => [esc(x.name), x.share, num(x.n), whole(x.share), !i]), ...(brands.rest > 0 ? [[brands.others ? L.t(`อีก ${num(brands.others)} แบรนด์และร้านอื่น`, `${num(brands.others)} more brands and others`) : L.t('ที่ไม่ระบุแบรนด์', 'without a brand'), null, num(brands.rest), whole(brands.rest / brands.total)]] : [])]);
+  return block(m, 'rivals', '', `${head}${serve}${brand}${nearHtml(m, near)}`, source(m, near.map(x => x.id), `${L(cfg.sourceTh, cfg.sourceEn) || setName(m.index, id, L)} ${when(own?.asOf || cfg.asOf, lang)}`));
 }
 
 /** The grid in five neutral tones; each best run is one frame laid over it. The same week in words for a screen reader. */
@@ -421,7 +434,7 @@ function weekBlock(m) {
   const {week, best, cfg, L, lang, where, index: {hours: H}} = m;
   if (!week) return '';
   const rows = best.map(r => { const who = aroundIn(week, r).map(x => L.of(x)).join(' · '); return `<li>${ico('date')}<b>${esc(daysText(r.days, H, lang))} ${nw(esc(hoursText(r, lang)))}</b>${who ? `<span>${esc(who)}</span>` : ''}</li>`; }).join('');
-  return block(m, 'week', L.of(H.label), `${rows ? `${L.sub(`ช่วงที่น่าจะเหมาะกับ${cfg.th}`, `Hours that look best for ${cfg.en.toLowerCase()}`)}<ul class="mk-hours">${rows}</ul>` : ''}${gridHtml(week, best, H, lang)}`, L(`เทียบกับชั่วโมงที่คึกที่สุดของ${where}เอง ไม่ใช่จำนวนคน`, `Relative to the busiest hour of ${where} itself, not people counted`));
+  return block(m, 'week', L.of(H.label), `${rows ? `${cfg.mode === 'service' ? L.sub(`ช่วงที่คนน่าจะมา${cfg.th}มาก`, `When most people are likely to come: ${cfg.en.toLowerCase()}`) : L.sub(`ช่วงที่น่าจะเหมาะกับ${cfg.th}`, `Hours that look best for ${cfg.en.toLowerCase()}`)}<ul class="mk-hours">${rows}</ul>` : ''}${gridHtml(week, best, H, lang)}`, L(`เทียบกับชั่วโมงที่คึกที่สุดของ${where}เอง ไม่ใช่จำนวนคน`, `Relative to the busiest hour of ${where} itself, not people counted`));
 }
 
 export function aheadChart(rec, group, lang) {
@@ -432,26 +445,26 @@ export function aheadChart(rec, group, lang) {
   return `<figure class="mk-chart"><div class="mk-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${a ? `<rect class="mk-zone" x="${x(now[0])}" width="${100 - x(now[0])}" height="100"/>` : ''}${band ? `<polygon class="mk-fan" points="${at(...now)} ${at(a.year, a.low)} ${at(a.year, a.high)}"/>` : ''}<polyline class="mk-past" points="${known.map(p => at(...p)).join(' ')}"/>${a ? `<polyline class="mk-halo" points="${path}"/><polyline class="mk-ahead" points="${path}"/>` : ''}</svg>${pts.map(mark).join('')}</div>`
     + `<ul class="mk-tones"><li><i class="is-past"></i>${L.t('วัดจริง ตามทะเบียน', 'Measured, civil register')}</li>${a ? `<li><i class="is-next"></i>${L.t('ประมาณการ (แบบจำลอง)', 'Projected (model)')}</li>` : ''}${band ? `<li><i class="is-fan"></i>${L.t('ช่วงที่ค่าจริงน่าจะอยู่ 8 ใน 10 ครั้ง', 'where the real figure should fall 8 times in 10')}</li>` : ''}</ul></figure>`;
 }
-export function aheadText(rec, group, lang) {
+export function aheadText(rec, group, lang, where = '') {
   const L = wordsIn(lang), now = last(pastOf(rec, group)), a = aheadOf(rec, group), n = v => numberText(round3(v), lang), who = whoOf(group, L), range = finite(a?.low) ? L(` ช่วง ${n(a.low)}–${n(a.high)}`, `, range ${n(a.low)}–${n(a.high)}`) : '';
-  return !now ? '' : `${who[0].toUpperCase()}${who.slice(1)} ${numberText(now[1], lang)}${L(` คน (ปี ${when(now[0], 'th')})`, ` (${now[0]})`)}` + (a ? L(` · ปี ${when(a.year, 'th')} น่าจะราว ${n(a.value)} คน (${signed(a.pct)}${range})`, ` · about ${n(a.value)} in ${a.year} (${signed(a.pct)}${range})`) : L(' · ยังไม่มีประมาณการของพื้นที่นี้', ' · no projection for this area'));
+  return !now ? '' : `${who[0].toUpperCase()}${who.slice(1)}${where} ${numberText(now[1], lang)}${group === 't' ? L(` คน (ปี ${when(now[0], 'th')} นับเฉพาะคนที่มีอายุในทะเบียน)`, ` (${now[0]}, those with an age in the register)`) : L(` คน (ปี ${when(now[0], 'th')})`, ` (${now[0]})`)}` + (a ? L(` · ปี ${when(a.year, 'th')} น่าจะราว ${n(a.value)} คน (${signed(a.pct)}${range})`, ` · about ${n(a.value)} in ${a.year} (${signed(a.pct)}${range})`) : L(' · ยังไม่มีประมาณการของพื้นที่นี้', ' · no projection for this area'));
 }
 function changeBlock(m) {
-  const {rec, L, lang, trends} = m, has = Object.keys(GROUPS).filter(g => pastOf(rec, g).length), g = has.includes(m.group) ? m.group : has[0], year = has.map(k => aheadOf(rec, k)?.year).find(Boolean), rows = trends.filter(t => ['up', 'down', 'flat'].includes(t.d.state));
-  return block(m, 'change', year ? L('มีประมาณการ', 'with a projection') : '', (g ? `${has.length > 1 ? switchHtml(L('ช่วงอายุในกราฟ', 'Ages in the chart'), 'group', has.map(k => [k, L(...GROUPS[k])]), g) : ''}<p class="mk-say">${esc(aheadText(rec, g, lang))}</p>${aheadChart(rec, g, lang)}` : L.note('ยังไม่มีข้อมูลย้อนหลังของพื้นที่นี้', 'No past figures for this area yet'))
+  const {rec, L, lang, point} = m, trends = point ? [] : m.trends, has = Object.keys(GROUPS).filter(g => pastOf(rec, g).length), g = has.includes(m.group) ? m.group : has[0], year = has.map(k => aheadOf(rec, k)?.year).find(Boolean), rows = trends.filter(t => ['up', 'down', 'flat'].includes(t.d.state));
+  return block(m, 'change', year ? L('มีประมาณการ', 'with a projection') : '', (g ? `${has.length > 1 ? switchHtml(L('ช่วงอายุในกราฟ', 'Ages in the chart'), 'group', has.map(k => [k, L(...GROUPS[k])]), g) : ''}<p class="mk-say">${esc(aheadText(rec, g, lang, point ? L(`ใน${m.area}`, ` in ${m.area}`) : ''))}</p>${aheadChart(rec, g, lang)}` : L.note('ยังไม่มีข้อมูลย้อนหลังของพื้นที่นี้', 'No past figures for this area yet'))
     + (rows.length ? `<ul class="mk-trends">${rows.map(t => `<li>${ico(t.d.state)}<span>${esc(t.name)} <b>${esc(finite(t.d.pct) ? signed(t.d.pct) : directionLabel(t.d, lang))}</b> ${esc(spanText(t.d, L))}${t.means ? `<small>${esc(t.means)}</small>` : ''}</span></li>`).join('')}</ul>` : ''),
     source(m, [], `${L('ทะเบียนราษฎร', 'Civil register')} ${when(m.month, lang)}${year ? L(' และแบบจำลองของหน้า Population', ' and the model of the Population page') : ''}`), year ? L(`จากอดีตถึงปี ${when(year, 'th')}`, `From the past to ${year}`) : L('จากอดีตถึงวันนี้', 'From the past to today'));
 }
 
 function methodHtml(m) {
-  const {L, lang, cfg, index, id, trends, point, prices, near} = m, ids = point ? [id, ...point.around.map(x => x.id)] : [id, ...Object.values(GROUP).map(g => g[2]), ...prices.shown.map(x => x.d)], dated = (name, source, at) => `${name}: ${source} ${when(at, lang)}`;
+  const {L, lang, cfg, index, id, point, prices, near, skip} = m, has = k => !skip.includes(k), trends = point || !has('change') ? [] : m.trends, ids = point ? (has('around') ? [id, ...point.around.map(x => x.id)] : []) : [id, ...(has('who') ? Object.values(GROUP).map(g => g[2]) : []), ...(has('price') ? prices.shown.map(x => x.d) : [])], dated = (name, source, at) => `${name}: ${source} ${when(at, lang)}`;
   const from = x => { const d = index.datasets?.[x], g = index.day?.[Object.keys(GROUP).find(k => GROUP[k][2] === x)]; return d?.sourceTh ? dated(L.of(d), L(d.sourceTh, d.sourceEn), d.asOf) : g?.source ? dated(L.of(d), g.source, g.asOf) : ''; };
   const items = {
-    price: !point && [L('ราคาบอกระดับของที่มีที่นี่ ไม่ใช่รายได้ของคนที่นี่', 'Prices show the level on offer here, not what people earn'), ...prices.shown.filter(x => x.what).map(x => `${x.name}: ${x.what} (${when(x.asOf, lang)})`)],
-    rivals: [L.of(index.similar), L('“ส่วนใหญ่” คือครึ่งกลางของกลุ่มนั้น', '“most” is the middle half of them'), (point?.near || near).length && L('“มักอยู่ใกล้” คือพบใน 300 ม. บ่อยกว่าที่คาด เป็นข้อสังเกต ไม่ใช่สาเหตุ', '“usually near” is found within 300 m more often than expected: an observation, never a cause'), cfg.gradeWhy && `${L('ทะเบียนเกรด', 'register of grade')} ${cfg.grade}: ${L.of(cfg.gradeWhy)}`],
-    week: [L('รูปแบบพื้นฐานของย่าน ปรับตามคนและสถานที่ที่มีที่นี่ คูณกับเวลาที่คนใช้สถานที่ชนิดนี้', 'A base pattern shifted by the people and places here, times the hours people use this kind of place'), L.of(index.hours, 'never'), L.of(cfg.hoursBasis)],
-    verdict: [L(`เกณฑ์ของผู้จัดทำ: จำนวนอยู่นอกครึ่งกลางของพื้นที่ที่คล้ายกัน คนเปลี่ยนตั้งแต่ ${LIMITS.change}% ระดับบนหรือคนกลางวันติดหนึ่งในห้าที่มากที่สุด แบรนด์เดียวถือครึ่งขึ้นไป หรือแนวโน้มของจังหวัดลดลง`, `The author’s thresholds: a count outside the middle half of the similar areas, residents changing by ${LIMITS.change}% or more, an upper tier or a daytime group in the top fifth, one brand with half or more, or a falling series of the province`)],
-    change: !point && [L.of(index.people?.forecast)],
+    price: !point && has('price') && [L('ราคาบอกระดับของที่มีที่นี่ ไม่ใช่รายได้ของคนที่นี่', 'Prices show the level on offer here, not what people earn'), ...prices.shown.filter(x => x.what).map(x => `${x.name}: ${x.what} (${when(x.asOf, lang)})`)],
+    rivals: has(point ? 'around' : 'rivals') && [!point && L.of(index.similar), !point && L('“ส่วนใหญ่” คือครึ่งกลางของกลุ่มนั้น', '“most” is the middle half of them'), (point?.near || near).length && L('“มักอยู่ใกล้” คือพบใน 300 ม. บ่อยกว่าที่คาด เป็นข้อสังเกต ไม่ใช่สาเหตุ', '“usually near” is found within 300 m more often than expected: an observation, never a cause'), cfg.gradeWhy && `${L('ทะเบียนเกรด', 'register of grade')} ${cfg.grade}: ${L.of(cfg.gradeWhy)}`],
+    week: has('week') && [L('รูปแบบพื้นฐานของย่าน ปรับตามคนและสถานที่ที่มีที่นี่ คูณกับเวลาที่คนใช้สถานที่ชนิดนี้', 'A base pattern shifted by the people and places here, times the hours people use this kind of place'), L.of(index.hours, 'never'), L.of(cfg.hoursBasis)],
+    verdict: m.answers && [L(`เกณฑ์ของผู้จัดทำ: จำนวนอยู่นอกครึ่งกลางของพื้นที่ที่คล้ายกัน คนเปลี่ยนตั้งแต่ ${LIMITS.change}% (ทั้งประเทศ ${LIMITS.changeTH}%) ระดับบนหรือคนกลางวันติดหนึ่งในห้าที่มากที่สุด แบรนด์เดียวถือครึ่งขึ้นไป หรือแนวโน้มของจังหวัดลดลง`, `The author’s thresholds: a count outside the middle half of the similar areas, residents changing by ${LIMITS.change}% or more (${LIMITS.changeTH}% for the country), an upper tier or a daytime group in the top fifth, one brand with half or more, or a falling series of the province`)],
+    change: has('change') && [L.of(index.people?.forecast)],
     sources: [dated(L('คนอยู่', 'Residents'), L.of(index.people, 'source'), index.month), ...[...new Set(ids)].map(from), ...trends.map(({doc: {measure, source: s}}) => dated(L.of(measure), String(s?.name || '').split(/ \(|\s·\s/)[0], String(s?.retrievedAt || '').slice(0, 10)))],
   }, title = k => (k === 'sources' ? ['', 'แหล่งข้อมูล', 'Sources'] : k === 'verdict' ? ANSWER : partOf(k, cfg));
   return `<details class="mk-fold"><summary>${L.t('วิธีอ่าน วิธีคิด และแหล่งข้อมูล', 'How to read this, how it is made, and sources')}</summary><dl>${Object.entries(items).filter(x => x[1]).map(([k, d]) => `<dt>${L.t(...title(k).slice(1, 3))}</dt><dd>${esc(d.filter(Boolean).join(' · '))}</dd>`).join('')}</dl></details>`;
@@ -462,13 +475,13 @@ function methodHtml(m) {
 /** points/<CODE>.json → every set south to north; coordinates are steps of 1e-5 degree. */
 export function decodePoints(json) {
   if (json?.schema !== MARKET_SCHEMA || !json.sets) throw new Error(`not ${MARKET_SCHEMA}`);
-  const sets = Object.fromEntries(Object.entries(json.sets).map(([id, s]) => {
+  const read = all => Object.fromEntries(Object.entries(all || {}).map(([id, s]) => {
     const at = [];
     for (let i = 0, x = 0, y = 0; i < s.xy.length / 2; i++) at.push([(x += s.xy[2 * i]) / 1e5, (y += s.xy[2 * i + 1]) / 1e5, s.w?.[i], s.k?.[i]]);
     at.sort((a, b) => a[1] - b[1]);
     return [id, {n: at.length, lon: Float64Array.from(at, p => p[0]), lat: Float64Array.from(at, p => p[1]), w: s.w && at.map(p => p[2]), k: s.k && at.map(p => p[3])}];
   }));
-  return {sets, hoods: json.hoods || [], venues: json.venues || [], memo: new Map()};
+  return {sets: read(json.sets), edge: read(json.edge?.sets), edgeM: json.edge?.m || 0, edgeFar: json.edge?.far || {}, hoods: json.hoods || [], venues: json.venues || [], memo: new Map()};
 }
 const M_DEG = 111320, kx = lat => M_DEG * Math.cos((lat * Math.PI) / 180);
 /** What of a set lies within `m` metres. `self` leaves out the point on the very spot; `fast` reads only the band of latitude, without the nearest. */
@@ -489,17 +502,17 @@ export function within(set, lon, lat, m, self = false, fast = false) {
 /** A point is compared with at most this many places of its dataset, taken evenly. */
 const SAMPLE = 600, stepIn = n => Math.max(1, Math.ceil(n / SAMPLE));
 export function atEveryPlace(points, id, target, m, weight = false) {
-  const key = [id, target, m, weight].join(), from = points.sets[id], to = points.sets[target], values = [];
+  const key = [id, target, m, weight].join(), from = points.sets[id], to = [points.sets[target], points.edge?.[target]], values = [];
   if (!points.memo.has(key)) {
-    for (let i = 0; i < (to?.n ? from?.n : 0); i += stepIn(from.n)) values.push(within(to, from.lon[i], from.lat[i], m, id === target, true)[weight ? 'w' : 'n']);
+    for (let i = 0; i < (to.some(x => x?.n) ? from?.n : 0); i += stepIn(from.n)) values.push(sum(to.map((x, k) => within(x, from.lon[i], from.lat[i], m, id === target && !k, true)[weight ? 'w' : 'n'])));
     points.memo.set(key, values.sort((a, b) => a - b));
   }
   return points.memo.get(key);
 }
 export const rankIn = (list, v) => (list?.length ? ((list.filter(x => x < v).length + list.filter(x => x === v).length / 2) * 100) / list.length : null);
-function pointsOf(points, index, id) {
-  const [d, kind] = id.split('.'), set = points.sets[d], k = Object.keys(index.datasets?.[d]?.kinds || {}).indexOf(kind), pick = a => a.filter((v, i) => set.k[i] === k);
-  return !kind || !set?.k ? set : (points.sets[id] ||= {n: pick(set.k).length, lon: pick(set.lon), lat: pick(set.lat), w: null, k: null});
+function pointsOf(points, index, id, side = 'sets') {
+  const [d, kind] = id.split('.'), all = points[side], set = all[d], k = Object.keys(index.datasets?.[d]?.kinds || {}).indexOf(kind), pick = a => a.filter((v, i) => set.k[i] === k);
+  return !kind || !set?.k ? set : (all[id] ||= {n: pick(set.k).length, lon: pick(set.lon), lat: pick(set.lat), w: null, k: null});
 }
 /** What comes near a point: [dataset, the group its weight counts]. */
 /** Places that bring people: their day group or price group in the datasets' settings, and what one and several are called. */
@@ -507,51 +520,52 @@ const BRINGS = {university: ['un', 'มหาวิทยาลัย', 'univers
 const aroundWord = (x, m) => (x.w > 0 ? groupWord({id: x.group, v: x.w}, m) : BRINGS[x.id] ? m.L(BRINGS[x.id][1], BRINGS[x.id][x.n > 1 ? 3 : 2]) : setName(m.index, x.id, m.L));
 const AROUND = [['school', 'st'], ['university'], ['factory', 'fw'], ['office'], ['hotel', 'rm'], ['hospital', 'bd'], ['transit'], ['restaurant']];
 export function pointModel({index, points, place, id, reach}) {
-  const cfg = index.datasets[id], {lon, lat} = place, k = kx(lat), total = points.sets[id]?.n || 0, R = points.sets.restaurant, far = (x, y) => Math.hypot((x - lon) * k, (y - lat) * M_DEG);
-  const read = (target, weight = false) => { const x = within(points.sets[target], lon, lat, reach, target === id), v = weight ? x.w : x.n; return {...x, v, p: total >= 20 ? rankIn(atEveryPlace(points, id, target, reach, weight), v) : null}; };
-  const near = (cfg.near || []).filter(x => !x.mall && pointsOf(points, index, x.id)?.n).slice(0, 8).map(x => { const r = within(pointsOf(points, index, x.id), lon, lat, reach); return {...x, n: r.n, m: r.m, state: r.n ? 'here' : 'none'}; });
-  const around = AROUND.filter(([t]) => t !== id && points.sets[t]).map(([t, group]) => { const c = read(t), w = group && points.sets[t].w ? read(t, true) : null; return {id: t, group, n: c.n, m: c.m, w: w?.v || 0, top: w?.top || 0, p: (w || c).p}; });
-  const menu = R?.w ? [...R.w].filter((v, i) => v && far(R.lon[i], R.lat[i]) <= reach) : [], hoods = points.hoods.map(h => ({h, m: far(h[3], h[4])})).sort((a, b) => a.m - b.m), mine = place.hoodId && hoods.find(x => x.h[0] === place.hoodId), close = hoods[0];
-  return {rivals: read(id), near, around, none: !points.sets[id], menu: menu.length ? {n: menu.length, upper: menu.filter(v => v >= 3).length} : null, hood: mine ? {...mine, inside: true} : close?.m <= Math.max(400, Math.sqrt((close.h[5] || 0) / Math.PI)) ? close : null,
+  const cfg = index.datasets[id], {lon, lat} = place, k = kx(lat), total = points.sets[id]?.n || 0, sum = (a, b) => ({n: a.n + b.n, w: a.w + b.w, top: Math.max(a.top, b.top), m: Math.min(a.m, b.m)}), far = (x, y) => Math.hypot((x - lon) * k, (y - lat) * M_DEG);
+  // what is near: this province and, within 3 km of its line, the neighbours (`edge`); compared with what the places of this province have near them, counted the same way
+  const read = (target, weight = false) => { const x = sum(within(points.sets[target], lon, lat, reach, target === id && place.self !== false), within(points.edge[target], lon, lat, reach)), v = weight ? x.w : x.n; return {...x, v, p: total >= 20 ? rankIn(atEveryPlace(points, id, target, reach, weight), v) : null}; };
+  const near = (cfg.near || []).filter(x => !x.mall && pointsOf(points, index, x.id)?.n).slice(0, 8).map(x => { const r = sum(within(pointsOf(points, index, x.id), lon, lat, reach), within(pointsOf(points, index, x.id, 'edge'), lon, lat, reach)); return {...x, n: r.n, m: r.m, state: r.n ? 'here' : 'none'}; });
+  const around = AROUND.filter(([t]) => t !== id && (points.sets[t] || points.edge[t])).map(([t, group]) => { const c = read(t), w = group && (points.sets[t] || points.edge[t]).w ? read(t, true) : null; return {id: t, group, n: c.n, m: c.m, w: w?.v || 0, top: w?.top || 0, p: (w || c).p}; });
+  const menu = [points.sets, points.edge].map(x => x.restaurant).flatMap(R => (R?.w ? [...R.w].filter((v, i) => v && far(R.lon[i], R.lat[i]) <= reach) : [])), hoods = points.hoods.map(h => ({h, m: far(h[3], h[4])})).sort((a, b) => a.m - b.m), mine = place.hoodId && hoods.find(x => x.h[0] === place.hoodId), close = hoods[0];
+  return {rivals: read(id), near, around, none: !points.sets[id] && !points.edge[id], menu: menu.length ? {n: menu.length, upper: menu.filter(v => v >= 3).length} : null, hood: mine ? {...mine, inside: true} : close?.m <= Math.max(400, Math.sqrt((close.h[5] || 0) / Math.PI)) ? close : null,
     venue: (place.venueId && points.venues.find(v => v[0] === place.venueId)) || null, peers: Math.ceil(total / stepIn(total)), total};
 }
-const metres = (m, L) => (m < 1000 ? `${Math.round(m / 10) * 10} ${L('ม.', 'm')}` : `${+(m / 1000).toFixed(1)} ${L('กม.', 'km')}`);
+const metres = (m, L) => (m < 5 ? L('ที่จุดเดียวกัน', 'at the same point') : m < 1000 ? `${Math.round(m / 10) * 10} ${L('ม.', 'm')}` : `${+(m / 1000).toFixed(1)} ${L('กม.', 'km')}`);
 const among = ({point, L, lang, num, unit}, p) => L(`${standing(p, lang)} ของ ${num(point.peers)} ${unit(1)}ที่เทียบในจังหวัด`, `${standing(p, lang)} of the ${num(point.peers)} compared in the province`);
-const others = ({L, num, unit, loose}, n) => `${loose && n ? L('อย่างน้อย ', 'At least ') : ''}${num(n)} ${L(`${unit(n)}อื่น`, `other ${unit(n)}`)}`;
+const others = ({L, num, unit, loose, self}, n) => (loose && !n ? L(`ยังไม่พบ${unit(1)}${self ? 'อื่น' : ''}ที่มีพิกัด`, `No ${self ? 'other ' : ''}${unit(0)} with a point`) : `${loose ? L('อย่างน้อย ', 'At least ') : ''}${num(n)} ${L(`${unit(n)}${self ? 'อื่น' : ''}`, `${self ? 'other ' : ''}${unit(n)}`)}`);
 const OTHER = {services: ['บริการ', 'Services'], other: ['อื่น ๆ', 'Other']};
 function aroundBlock(m) {
   const {point: p, id, L, lang, reach, index, num, unit, province, loose, registered} = m, r = p.rivals, d = metres(reach, L), far = x => (finite(x.m) ? `${L('ใกล้สุด', 'nearest')} ${metres(x.m, L)}` : ''), h = p.hood?.h;
   const row = x => `<li>${ico(x.id)}<span class="mk-fig is-small"><b>${esc(num(x.w || x.n))}</b> ${esc(aroundWord(x, m))} <small>${esc(x.w ? L(`จาก ${num(x.n)} แห่ง`, `at ${num(x.n)} ${x.n > 1 ? 'places' : 'place'}`) : x.id === 'restaurant' && p.menu ? L(`ราคาเกิน 300 บาท ${num(p.menu.upper)} จาก ${num(p.menu.n)} ร้านที่มีราคา`, `${num(p.menu.upper)} of the ${num(p.menu.n)} with a price are over 300 baht`) : far(x))}</small></span>${x.p == null ? '' : level5(x.p, standing(x.p, lang))}</li>`, rows = p.around.filter(x => x.n).map(row).join('');
   return block(m, 'around', '', switchHtml(L('ระยะจากจุดนี้', 'Distance from this point'), 'reach', m.reaches.map(v => [v, metres(v, L)]), reach)
-    + (p.none ? `<p class="mk-note">${esc(L.of(index.points?.leftOut?.[id]))}</p>`
+    + (p.none ? `<p class="mk-note">${esc(L.of(index.points?.leftOut?.[id]) || L(`ยังไม่มี${m.name}ที่มีพิกัดในจังหวัดนี้`, `No ${m.name} with a point in this province yet`))}</p>`
       : hero(others(m, r.n), `${L.t(`ใน ${d}`, `within ${d}`)}${finite(r.m) ? ` · ${esc(far(r))}` : ''}`) + (r.p == null ? '' : level5(r.p, among(m, r.p)))
         + (loose && registered > p.total ? L.note(`นับเฉพาะที่มีพิกัด ${num(p.total)} จาก ${num(registered)} ${unit(1)}ของจังหวัด`, `Only the ${num(p.total)} of the province’s ${num(registered)} with a point are counted`) : ''))
     + (rows ? `${L.sub('คนและสถานที่รอบจุดนี้', 'People and places around this point')}<ul class="mk-more">${rows}</ul>` : '') + nearHtml(m, p.near, x => (finite(x.m) ? ` · ${metres(x.m, L)}` : ''))
     + (h ? L.sub(...(p.hood.inside ? ['ย่านที่จุดนี้อยู่', 'The neighbourhood it stands in'] : ['ย่านที่ใกล้ที่สุด', 'The nearest neighbourhood'])) + `<p class="mk-say"><a href="${esc(linkTo('commercialdistrict', province, lang, `f.neighborhood=${encodeURIComponent(h[0])}`))}">${L.t(h[1], h[2] || h[1])}</a>${finite(h[6]) ? ` ${level5(h[6], L(`ระดับราคา ${num(h[6])}/100`, `price level ${num(h[6])}/100`))}` : ''}</p>` : ''),
-    source(m, [id, ...p.around.filter(x => x.n).map(x => x.id)], L('ระยะเส้นตรง', 'Straight-line distances')));
+    source(m, [id, ...p.around.filter(x => x.n).map(x => x.id)], reach <= m.points.edgeM ? L('ระยะเส้นตรง', 'Straight-line distances') : m.points.edgeM ? L(`ระยะเส้นตรง นอกจังหวัดนับถึง ${metres(m.points.edgeM, L)}`, `Straight-line distances, up to ${metres(m.points.edgeM, L)} beyond the province line`) + (m.points.edgeFar[id] >= reach ? L(` (${m.name}นับครบ)`, ` (all ${m.name.toLowerCase()})`) : '') : L('ระยะเส้นตรง นับเฉพาะในจังหวัดเดียวกัน', 'Straight-line distances, places of the same province only')));
 }
 function insideBlock(m) {
-  const {point: {venue: v}, own, L, lang, index, id, cfg, num, unit, province} = m, words = L.of(own?.building), list = Object.entries(v?.[7] || {}).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), same = v?.[7]?.[id] || 0;
+  const {point: {venue: v}, own, L, lang, index, id, cfg, num, unit, province} = m, words = L.of(own?.building), list = Object.entries({...v?.[7], ...(own?.inside ? {[id]: own.inside} : {})}).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), same = own?.inside || v?.[7]?.[id] || 0;
   return !v && !words ? '' : block(m, 'inside', '', (words ? `<p class="mk-say">${esc(words)}</p>` : '') + (v ? hero(`${num(v[6])} ${L('ร้าน', 'stores')}`, `${L.t('ในรายชื่อของ', 'on the list of')} <a href="${esc(linkTo('shoppingcenter', province, lang, `e=venue:${encodeURIComponent(v[0])}`))}">${L.t(v[1], v[2] || v[1])}</a>`)
-    + `<p class="mk-say">${same ? L.t(`${cfg.th}ในศูนย์นี้ ${num(same)} ${unit(same)}`, `${num(same)} ${unit(same)} in this centre`) : L.t(`ยังไม่พบ${cfg.th}ในรายชื่อของศูนย์นี้`, `No ${m.name} on this centre’s list`)}</p>` + rowsHtml('', list.slice(0, 8).map(([k, n]) => [esc(OTHER[k] ? L(...OTHER[k]) : setName(index, k, L) || k), n / list[0][1], num(n), '', k === id])) : ''), v ? source({...m, boundary: ''}, ['shoppingcenter']) : '');
+    + (same || m.points.venues.some(x => x[7]?.[id]) ? `<p class="mk-say">${same ? L.t(`${cfg.th}ในศูนย์นี้ ${num(same)} ${unit(same)}`, `${num(same)} ${unit(same)} in this centre`) : L.t(`ยังไม่พบ${cfg.th}ในรายชื่อของศูนย์นี้`, `No ${m.name} on this centre’s list`)}</p>` : '') + rowsHtml('', list.slice(0, 8).map(([k, n]) => [esc(OTHER[k] ? L(...OTHER[k]) : setName(index, k, L) || k), n / list[0][1], num(n), '', k === id])) : ''), v ? source({...m, boundary: ''}, ['shoppingcenter']) : '');
 }
 /** The lists for a point. A gap is claimed only where nearly the whole register has a point (`loose` is false). */
 export function pointVerdict(m) {
-  const {point: {rivals: r, near, around, none}, points, cfg, id, L, reach, num, unit, own, loose, name} = m, X = LIMITS, v = verdict(), d = metres(reach, L), sure = !loose && proven(cfg, own), here = near.filter(x => x.n), market = cfg.mode === 'market' && !none, lead = others(m, r.n), rest = p => L(`ใน ${d} ${among(m, p)}`, `within ${d}, ${among(m, p)}`), top = market && r.n && r.p >= X.upper;
+  const {point: {rivals: r, near, around, none}, points, cfg, id, L, reach, num, unit, own, loose, name} = m, X = LIMITS, v = verdict(), d = metres(reach, L), sure = !loose && proven(cfg, own), here = near.filter(x => x.n), market = cfg.mode === 'market' && !none, lead = others(m, r.n), rest = p => L(`ใน ${d} ${among(m, p)}`, `within ${d}, ${among(m, p)}`), top = market && r.n && r.p >= X.upper && (!loose || m.point.total >= m.registered / 2);
   if (market && !r.n && sure && here.length >= X.neighbours) v.say('opportunity', 'near', 'around', 0.8 + here.length / 20, `${num(here.length)} ${L('อย่าง', 'kinds')}`, L(`ที่มักอยู่ใกล้${name}มีใน ${d} แต่ยังไม่มี${name}อื่น`, `of place that usually stand near are within ${d}, with no other ${name}`));
   else if (market && !loose && r.n && r.p <= X.lower) v.say('opportunity', 'count', 'around', 0.5, lead, rest(r.p));
-  else if (market && !r.n && !sure) v.say('risk', 'check', 'around', 0.3, lead, L(`ที่มีพิกัดใน ${d} ตรวจของจริงก่อน`, `with a point within ${d}: check on site first`));
+  else if (market && !r.n && !sure) v.say('risk', 'check', 'around', 0.3, lead, L(`ใน ${d} ตรวจของจริงก่อน`, `within ${d}: check on site first`));
   if (top) v.say('obstacle', 'count', 'around', (r.p - X.upper) / 20 + 0.4, lead, rest(r.p));
   // the draws: people where a register counts them, else the places that bring them
   const wants = cfg.core && [...(cfg.core.day || []), ...(cfg.core.price || [])], word = x => aroundWord(x, m), weight = x => (x.p - X.upper) / 40 + (x.w > 0 ? 0.05 : 0);
-  const draws = around.filter(x => x.n > 0 && x.p >= X.upper && (wants ? wants.includes(x.group) || wants.includes(BRINGS[x.id]?.[0]) : x.w > 0)).sort((a, b) => weight(b) - weight(a)).slice(0, X.shown);
+  const draws = around.filter(x => (x.w ? x.w >= X.crowd : x.n >= (/^[ut]/.test(x.id) ? 1 : X.tier)) && x.p >= X.upper && (wants ? wants.includes(x.group) || wants.includes(BRINGS[x.id]?.[0]) : x.w > 0)).sort((a, b) => weight(b) - weight(a)).slice(0, X.shown);
   for (const x of draws) {
     v.say('opportunity', `day-${x.id}`, 'around', weight(x), `${num(x.w || x.n)} ${word(x)}`, rest(x.p));
     if (x.w >= 500 && x.n > 1 && x.top / x.w >= X.single && x.group !== 'rm') v.say('risk', 'single', 'around', x.top / x.w / 2, whole(x.top / x.w), L(`ของ${word(x)}ใน ${d} อยู่ที่เดียว จุดนี้จึงขึ้นกับที่นั่น`, `of the ${word(x)} within ${d} are at one place: this point depends on it`));
   }
   sharedLines(v, m, r.n, L(`ใน${m.area}`, ` in ${m.area}`));
   const all = top ? atEveryPlace(points, id, id, reach) : [], k = r.n - all[Math.floor((all.length * X.upper) / 100)] + 1;
-  return v.done(top && k > 0 ? L(`${name}อื่นใน ${d} ลดลงราว ${num(k)} ${unit(k)}`, `about ${num(k)} other ${unit(k)} within ${d} close`) : '');
+  return v.done(top && !cfg.lasting && k > 0 && k <= r.n / 3 ? L(`${name}${m.self ? 'อื่น' : ''}ใน ${d} ลดลงราว ${num(k)} ${unit(k)}`, `there are about ${num(k)} fewer ${m.self ? 'other ' : ''}${unit(k)} within ${d}`) : '');
 }
 
 /* --- the reader of a page --- */
@@ -564,7 +578,8 @@ const addressOf = (province, level, code) => (!code ? '' : String(code).includes
  * its names {n, e} of an area the packs do not hold, `onOpen(at)` opens an area without leaving the page. A view is an area
  * {code: 'TH' | 'KKN' | 'KKN/D/4001' | 'KKN/S/400101', own: {brands: [[name, n], …], also}} or a point {lon, lat, province,
  * district, subdistrict, venueId, hoodId, own: {building, also}}. `ensure(view)` loads what it needs, `sectionHTML` and
- * `placeHTML` write it, `headline` gives one sentence or '', `mount(panel, view)` does all of it in a page.
+ * `placeHTML` write it, `headline` gives one sentence or '', `mount(panel, view)` does all of it in a page, with a strip under
+ * the page's own answer that says what the section found and leads there.
  */
 export function createMarket({fetchJSON = url => fetch(url).then(r => { if (!r.ok) throw new Error(`${r.status} ${url}`); return r.json(); }), base = MARKET_BASE, dataset, lang = LANG, wait = 30000, tag = '', nameOf: pageName = null, onOpen = null} = {}) {
   const files = new Map(), L = wordsIn(lang), chosen = {reach: null, group: null}, INDEX = 'market/index.json', COUNTRY = 'market/TH.json';
@@ -590,54 +605,83 @@ export function createMarket({fetchJSON = url => fetch(url).then(r => { if (!r.o
     const ok = (await Promise.all(needs(v).map(([p, decode]) => file(p, decode)))).every(Boolean);
     return ok && Boolean(isPoint(v) || ready(packOf(v)).areas[v.code]);
   }
-  const extras = v => Promise.all(isPoint(v) ? [] : [...trendIds().map(id => file(`trend/${id}.json`, json => trendFromPack(json, id))), ...(settings()?.mode === 'service' ? [file(COUNTRY, checked('areas'))] : [])]);
+  const more = v => (isPoint(v) ? [] : [...trendIds().map(id => [`trend/${id}.json`, json => trendFromPack(json, id)]), ...(settings()?.mode === 'service' ? [[COUNTRY, checked('areas')]] : [])]), extras = v => Promise.all(more(v).map(([p, decode]) => file(p, decode)));
+  /** Everything the answer rests on is in, or will not come. */
+  const settled = v => stateOf(v) === 'ready' && more(v).every(([p]) => /ready|failed/.test(files.get(p)?.state));
   const ensure = async v => (await need(v)) && (await extras(v), true);
 
   function model(v) {
     const cfg = settings(), pack = v && stateOf(v) === 'ready' && ready(packOf(v)), index = ready(INDEX);
     if (!pack || !cfg) return null;
-    const at = isPoint(v) ? [addressOf(v.province, 'S', v.subdistrict), addressOf(v.province, 'D', v.district), v.province].find(a => pack.areas[a]) : v.code, rec = record(pack, at);
+    const at = isPoint(v) ? [addressOf(v.province, 'S', v.subdistrict), addressOf(v.province, 'D', v.district), v.province].find(a => pack.areas[a]) : v.code, packed = record(pack, at), rec = packed && finite(v.own?.count) ? {...packed, c: {...packed.c, [dataset]: v.own.count}} : packed;
     if (!rec) return null;
     const {level, province} = placeOf(at), own = v.own || null, noun = areaNoun(level, province, lang), num = x => numberText(finite(x) && x % 1 && Math.abs(x) >= 10 ? Math.round(x) : x, lang), unit = n => L(cfg.unitTh || 'แห่ง', unitFor(n, cfg.unitEn || 'places', 'en')), above = province || 'TH';
     const recAt = a => record(pack.areas[a] ? pack : ready(COUNTRY), a), nameOf = a => (a === 'TH' ? L('ทั้งประเทศ', 'Thailand') : areaName(a, recAt(a) || pageName?.(a), lang)), similar = c => (level === 'P' ? c : `${index.provinces?.[String(c).slice(0, 2)]}/${level}/${c}`);
-    const ages = agesOf(rec, cfg), rivals = rivalsOf(rec, index, level, dataset, own), week = weekOf(rec, index, level), area = areaName(at, rec, lang), trends = trendRows(trendIds().map(id => ready(`trend/${id}.json`)).filter(Boolean), above, lang);
-    const m = {index, rec, level, cfg, id: dataset, at, province, noun, many: peerNoun(level, 'en'), name: L(cfg.th, cfg.unitEn || 'places'), own, L, lang, num, unit, nameOf, area, where: area, month: index.month, ages, rivals, week, trends, alike: rec.s?.length || 20,
+    const ages = agesOf(rec, cfg), apart = Boolean(cfg.apart?.provinces.includes(province)), rivals = rivalsOf(rec, index, level, dataset, own, apart), week = weekOf(rec, index, level), area = areaName(at, rec, lang), trends = trendRows(trendIds().map(id => ready(`trend/${id}.json`)).filter(Boolean), above, lang);
+    const m = {skip: v.skip || [], answers: v.answer !== false, index, rec, level, cfg, id: dataset, at, province, noun, many: peerNoun(level, 'en'), name: L(cfg.th, cfg.unitEn || 'places'), own, L, lang, num, unit, nameOf, area, where: area, month: index.month, ages, rivals, week, trends, alike: rec.s?.length || 20,
       parent: recAt(level === 'S' ? `${province}/D/${at.slice(-6, -2)}` : level === 'D' ? province : ''), tiles: peopleTiles(rec, index, level, cfg), group: chosen.group || leadGroup(cfg, ages), best: bestHours(week, cfg.hours), prices: priceSignals(rec, index, level, cfg, lang), near: nearOf(rec, index, level, cfg), brands: brandsOf(own, rivals.n),
-      home: householdOf(recAt(above), index), spend: spendOf(rec, recAt(above), index, cfg), load: cfg.mode === 'service' ? loadOf([...new Set([at, above, 'TH'])].map(a => ({at: a, rec: recAt(a)})).filter(x => x.rec), dataset, cfg, lang) : null,
+      home: householdOf(recAt(above), index), spend: spendOf(rec, recAt(above), index, cfg), load: cfg.mode === 'service' && !apart ? loadOf([...new Set([at, above, 'TH'])].map(a => ({at: a, rec: a === at ? rec : recAt(a)})).filter(x => x.rec), dataset, cfg, lang) : null,
       names: (rec.s || []).slice(0, 3).map((c, i) => { const a = similar(c), n = rec.sn?.[i]; return {at: a, name: n ? areaName(a, {n: n[0], e: n[1]}, lang) : nameOf(a), href: `?at=${a}${lang === 'en' ? '&lang=en' : ''}`}; }).filter(x => x.name),
       boundary: level === 'TH' ? '' : L(`ขอบเขต${noun} CityMETER`, `${noun[0].toUpperCase()}${noun.slice(1)} boundaries: CityMETER`)};
     if (isPoint(v)) {
-      const points = ready(pointsPath(v)), reaches = cfg.reachM || [500, 1000, 3000], reach = reaches.includes(chosen.reach) ? chosen.reach : reaches[1], point = pointModel({index, points, place: v, id: dataset, reach}), registered = countOf(recAt(province), dataset) || 0;
+      const points = ready(pointsPath(v)), reaches = [...new Set(cfg.reachM || [500, 1000, 3000])].sort((a, b) => a - b), reach = reaches.includes(chosen.reach) ? chosen.reach : cfg.reach || Math.max(1000, cfg.reachM?.[0] || 0), point = pointModel({index, points, place: v, id: dataset, reach}), registered = countOf(recAt(province), dataset) || 0;
       const [place, grid] = [point.venue, point.hood?.h].map(x => [x, weekOfDigits(x?.[8])]).find(x => x[1]) || [];
-      Object.assign(m, {points, reach, reaches, point, registered, loose: cfg.grade === 'C' || point.total < registered * LIMITS.pinned}, grid && {week: grid, best: bestHours(grid, cfg.hours), where: L(place[1], place[2] || place[1])});
+      Object.assign(m, {points, reach, reaches, point, registered, self: v.self !== false, loose: cfg.grade === 'C' || point.total < registered * LIMITS.pinned}, grid && {week: grid, best: bestHours(grid, cfg.hours), where: L(place[1], place[2] || place[1])});
     }
     m.verdict = isPoint(v) ? pointVerdict(m) : verdictOf(m);
     return m;
   }
 
-  const shell = (title, side, body, busy = false) => `<section class="panel-section mk" aria-labelledby="mk-title"${busy ? ' aria-busy="true"' : ''}><div class="section-heading"><h3 id="mk-title">${ico('area')}${esc(title)}</h3>${side ? `<span class="hint">${esc(side)}</span>` : ''}</div>${body}</section>`;
-  const titleOf = v => { const shop = (settings()?.mode || 'market') === 'market'; return L(shop ? 'อ่านตลาด' : 'อ่านพื้นที่', shop ? 'Reading the market' : 'Reading the area') + (isPoint(v) ? L('รอบจุดนี้', ' around this point') : L(shop ? 'ที่นี่' : 'นี้', ' here')); };
+  const shell = (title, side, body, busy = false) => `<section class="panel-section mk" aria-labelledby="mk-title"${busy ? ' aria-busy="true"' : ''}><div class="section-heading"><h3 id="mk-title" tabindex="-1">${ico('area')}${esc(title)}</h3>${side ? `<span class="hint">${esc(side)}</span>` : ''}</div>${body}</section>`;
+  const kind = kindOf(dataset), keysOf = v => (isPoint(v) ? ['around', 'week', 'change'] : ['who', 'price', ...(kind === 'base' ? [] : ['rivals']), 'week', 'change']).filter(k => !v.skip?.includes(k));
+  const titleOf = v => { const shop = kind !== 'service' && kind !== 'base'; return L(shop ? 'อ่านตลาด' : 'อ่านพื้นที่', shop ? 'Reading the market' : 'Reading the area') + (isPoint(v) ? L('รอบจุดนี้', ' around this point') : L(shop ? 'ที่นี่' : 'นี้', ' here')); };
   const jump = k => { const [icon, , , th, en] = partOf(k, settings()); return `${ico(icon)}<span>${L.t(th, en)}</span>`; };
   function waiting(v) {
     const s = stateOf(v);
     return s === 'failed' ? shell(titleOf(v), '', `<p class="mk-say">${L.t('โหลดส่วนนี้ไม่สำเร็จ ส่วนอื่นของหน้ายังใช้ได้', 'This part did not load; the rest of the page works')}</p><button type="button" data-mk="retry">${L.t('ลองอีกครั้ง', 'Try again')}</button>`)
-      : s === 'ready' || s === 'none' ? '' : shell(titleOf(v), '', `<p class="mk-sr" role="status">${L.t('กำลังโหลด', 'Loading')}</p><ul class="mk-frame">${(isPoint(v) ? ['around', 'week'] : ['who', 'price', 'rivals', 'week', 'change']).map(k => `<li>${jump(k)}<i></i></li>`).join('')}</ul>`, true);
+      : s === 'ready' || s === 'none' ? '' : shell(titleOf(v), '', `<p class="mk-sr" role="status">${L.t('กำลังโหลด', 'Loading')}</p><ul class="mk-frame">${keysOf(v).map(k => `<li>${jump(k)}<i></i></li>`).join('')}</ul>`, true);
   }
-  const whole5 = (v, m, blocks) => shell(titleOf(v), m.area, `${verdictBlock(m)}<nav class="mk-jump" aria-label="${L.t('ไปที่หัวข้อ', 'Go to a part')}">${Object.keys(blocks).filter(k => blocks[k]).map(k => `<button type="button" data-mk="go" data-value="${k}">${jump(k)}</button>`).join('')}</nav>${Object.values(blocks).join('')}${methodHtml(m)}`);
-  const sectionHTML = v => { const m = model(v); return m ? whole5(v, m, {who: whoBlock(m), price: priceBlock(m), rivals: rivalBlock(m), week: weekBlock(m), change: changeBlock(m)}) : waiting(v); };
-  const placeHTML = (v, {reach} = {}) => { if (reach) chosen.reach = Number(reach); const m = model(v); return m ? whole5(v, m, {around: aroundBlock(m), inside: insideBlock(m), week: weekBlock(m)}) : waiting(v); };
+  const whole5 = (v, m, all, blocks = Object.fromEntries(Object.entries(all).filter(([k, h]) => h && !v.skip?.includes(k)))) => shell(titleOf(v), m.area, `${v.answer === false ? '' : verdictBlock(m)}${Object.keys(blocks).length < 2 ? '' : `<nav class="mk-jump" aria-label="${L.t('ไปที่หัวข้อ', 'Go to a part')}">${Object.keys(blocks).map(k => `<button type="button" data-mk="go" data-value="${k}">${jump(k)}</button>`).join('')}</nav>`}${Object.values(blocks).join('')}${methodHtml(m)}`);
+  const html = (v, m) => (!m ? waiting(v) : whole5(v, m, isPoint(v) ? {around: aroundBlock(m), inside: insideBlock(m), week: weekBlock(m), change: changeBlock(m)} : {who: whoBlock(m), price: priceBlock(m), rivals: rivalBlock(m), week: weekBlock(m), change: changeBlock(m)}));
+  const sectionHTML = v => html(v, model(v)), placeHTML = (v, {reach} = {}) => { if (reach) chosen.reach = Number(reach); return html(v, model(v)); };
+  /** The strip: what stands out most for and against, then the way to the section. While that is not known, and where the page answers itself: the way, and what waits there. */
+  function peekHTML(v, m = settled(v) ? model(v) : null) {
+    const rows = m && v.answer !== false ? [['opportunity'], ['obstacle', 'risk']].map(kinds => strongest(m.verdict, kinds)).filter(Boolean) : [], keys = keysOf(v), year = m && !aheadOf(m.rec, 't') ? L('ที่ผ่านมา', 'the years before') : L(`ถึงปี ${when(AHEAD, 'th')}`, `to ${AHEAD}`), alike = kind === 'base' ? '' : kind === 'shop' ? L('ร้านแบบเดียวกัน', 'similar shops') : L('ที่แบบเดียวกัน', 'similar places');
+    const says = {who: L('คน', 'people'), price: L('ราคา', 'prices'), rivals: kind === 'service' ? L('พอกับคนไหม', 'enough for them') : alike, around: [L('คน', 'people'), alike].filter(Boolean).join(' · '), week: L('ช่วงเวลา', 'hours'), change: keys.length > 1 ? year : L(`จำนวนคน${year}`, `people ${year}`)};
+    return `${rows.length ? `<ul class="mk-tops">${rows.map(x => `<li class="is-${x.kind}">${lineHtml(x, `<i class="mk-cue" aria-hidden="true"></i><small>${L.t(...LISTS.find(l => l[0] === x.kind).slice(1))}</small> `)}</li>`).join('')}</ul>` : ''}<button type="button" class="mk-read" data-mk="read"><b>${esc(titleOf(v).replace(/^Reading/, 'Read'))} <span aria-hidden="true">↓</span></b>${rows.length ? '' : `<small>${esc(keys.map(k => says[k]).join(' · '))}</small>`}</button>`;
+  }
   function headline(v) {
     const m = model(v), all = m ? LISTS.flatMap(([k]) => m.verdict[k]).filter(f => f.id !== 'register' && f.id !== 'check') : [], x = all.find(f => f.id === 'count') || all.sort((a, b) => b.strength - a.strength)[0];
     return x ? `${m.area}: ${[x.pre, x.lead, x.line].filter(Boolean).join(' ')}` : '';
   }
 
-  /* the one part that touches the page */
-  let host = null, seen = null, view = null, shown = '';
-  const keyOf = v => JSON.stringify(v);
-  function draw() {
-    const on = host.contains(document.activeElement) ? document.activeElement.closest('[data-mk]')?.dataset : null;
-    host.innerHTML = isPoint(view) ? placeHTML(view) : sectionHTML(view);
-    if (on) host.querySelector(`[data-mk="${on.mk}"][data-value="${on.value}"]`)?.focus({preventScroll: true});
+  /* the parts that touch the page: the section, and the strip that says it is there */
+  let host = null, strip = null, seen = null, back = null, scroller = null, view = null, shown = '', soon = false, late = false, opened = false;
+  const keyOf = v => JSON.stringify(v), light = () => Boolean(navigator.connection?.saveData || document.documentElement.dataset.lean);
+  /** New words in an element; the focus stays on the control or the heading that had it. */
+  function write(el, text) {
+    const on = el.contains(document.activeElement) ? document.activeElement : null, {mk, value} = on?.closest('[data-mk]')?.dataset || {}, same = mk ? `[data-mk="${mk}"]${value ? `[data-value="${value}"]` : ''}` : on?.id ? `#${on.id}` : '';
+    el.innerHTML = text;
+    if (same) el.querySelector(same)?.focus({preventScroll: true});
+  }
+  /** The strip again. Out of sight above the reader it waits until it is seen, so that nothing on the screen moves. */
+  function peek(m = model(view), now = false) {
+    late = !now && strip.getBoundingClientRect().bottom < scroller.getBoundingClientRect().top;
+    if (!late) write(strip, stateOf(view) === 'ready' && !m ? '' : peekHTML(view, settled(view) ? m : null));
+  }
+  function draw(now) { const m = model(view); write(host, html(view, m)); peek(m, now); }
+  /** What the strip says is read ahead, once the page has started and the browser is idle; never on a saved connection or a lean page. */
+  async function ahead() {
+    soon = false;
+    const key = shown;
+    if (!key || !strip.isConnected || !(await ensure(view)) || key !== shown) return;
+    if (host.querySelector('[aria-busy]')) draw(); else peek();
+  }
+  function later() {
+    if (soon || light() || view.answer === false || settled(view)) return;
+    soon = true;
+    const go = () => (globalThis.requestIdleCallback ? requestIdleCallback(ahead, {timeout: 4000}) : setTimeout(ahead, 2000));
+    if (performance.getEntriesByName('citymeter:ready').length) go(); else addEventListener('citymeter:ready', go, {once: true});
   }
   async function load() {
     const key = keyOf(view), same = () => key === keyOf(view);
@@ -649,29 +693,45 @@ export function createMarket({fetchJSON = url => fetch(url).then(r => { if (!r.o
     if (mk === 'retry') load();
     if (mk === 'reach' || mk === 'group') { chosen[mk] = mk === 'reach' ? Number(value) : value; draw(); }
     if (mk === 'open' && onOpen && !event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); onOpen(at); }
-    if (mk === 'go') { const to = host.querySelector(`#mk-${value}`); to?.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); to?.querySelector('.mk-h')?.focus({preventScroll: true}); }
+    const to = mk === 'read' ? host : mk === 'go' ? host.querySelector(`#mk-${value}`) : null;
+    if (to) { to.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); to.querySelector('h3, h4')?.focus({preventScroll: true}); }
   }
-  /** Call it at the end of the page's own render, every time; `view` null takes the section away. It stands before `before`, else at the end, and loads when it comes near the screen. */
-  function mount(panel, next, {before = '[data-market], #ctx-trend, .panel-foot'} = {}) {
-    if (!panel || !known(next)) { host?.remove(); shown = ''; return null; }
+  /** A block of the page that shows what the section shows stands under it, closed: its heading opens it, and it stays as the reader left it. */
+  function closed(block) {
+    if (block.compareDocumentPosition(host) & 4) host.after(block);      // 4: the section comes after it
+    const head = [...block.children].find(e => e.matches('.section-heading'));
+    if (!head) return;                                                   // folded already: the page did not write it again
+    const [d, s, rest] = ['details', 'summary', 'div'].map(tag => document.createElement(tag));
+    s.append(head); rest.append(...block.childNodes); d.append(s, rest); block.append(d);
+    d.className = 'mk-own'; d.open = opened; d.addEventListener('toggle', () => { opened = d.open; });
+  }
+  /** Call it at the end of the page's own render, every time; `view` null takes the section away. It stands before `before`, else at the end, and loads when it comes near the screen. The strip stands after the block that holds the page's own answer, on an open place between its name and its facts, or after `after`; `fold` names a block of the page that shows the same people. */
+  function mount(panel, next, {before = '[data-market], #ctx-trend, .panel-foot', after = '', fold = ''} = {}) {
+    if (!panel || !known(next)) { host?.remove(); strip?.remove(); shown = ''; return null; }
     if (!host) {
-      host = document.createElement('div');
-      host.className = 'mk-host';
-      if (lang === 'en') host.dataset.i18nSkip = '';
-      host.addEventListener('click', press);
+      [host, strip] = ['mk-host', 'mk mk-peek'].map(name => { const e = document.createElement('div'); e.className = name; if (lang === 'en') e.dataset.i18nSkip = ''; e.addEventListener('click', press); return e; });
       document.fonts?.load?.('300 20px "CityMETER Market Icons"', '\uE80C').then(l => l.length && host.classList.add('has-icons')).catch(() => {});
-      seen = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { seen.disconnect(); load(); } }, {rootMargin: '600px'}) : null;
+      const watch = (run, more) => (typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) run(); }, more) : null);
+      seen = watch(() => { seen.disconnect(); load(); }, {rootMargin: '600px'}); back = watch(() => { if (late) peek(); }); back?.observe(strip);
     }
-    const mark = [...panel.querySelectorAll(before)].find(e => !host.contains(e)), scroller = panel.closest('#panel') || panel.parentElement;
+    const mark = [...panel.querySelectorAll(keysOf(next).join() === 'change' && panel.querySelector('#ctx-trend') ? '#ctx-trend' : before)].find(e => !host.contains(e));
+    scroller = panel.closest('#panel') || panel.parentElement;
     if (mark?.matches('[data-market]')) mark.append(host); else panel.insertBefore(host, mark ? [...panel.children].find(c => c.contains(mark)) : null);
+    const holds = s => [...panel.children].find(c => c !== strip && !c.contains(host) && (c.matches(s) || c.querySelector(s))), own = isPoint(next) ? ['.detail-head', '.aha, .aha-card'] : ['.aha, .aha-card', '.detail-head'], top = after ? holds(after) : holds(own[0]) || holds(own[1]), under = (top?.nextElementSibling === strip ? strip : top)?.nextElementSibling;
+    const head = !after && isPoint(next) && holds('.detail-head') ? panel.querySelector('.detail-head') : null;
+    let facts = head?.matches('.aha') ? null : [...head?.children || []].find(e => e.matches('h2') || e.querySelector('h2'))?.nextElementSibling;
+    while (facts && (facts === strip || facts.matches('p, .chip-list'))) facts = facts.nextElementSibling;
+    if (facts) head.insertBefore(strip, facts); else if (under && under !== host) top.after(strip); else strip.remove();
     host.style.setProperty('--mk-top', `${Math.max(0, ...[...scroller.children].filter(e => getComputedStyle(e).position === 'sticky').map(e => e.offsetHeight))}px`);
+    if (fold) panel.querySelectorAll(fold).forEach(closed);
     const key = keyOf(next);
     if (key === shown) return host;
     if (keyOf({...next, own: 0}) !== keyOf({...view, own: 0})) chosen.group = null;
     view = next; shown = key;
-    draw();
-    if (stateOf(view) === 'ready' || !seen) load(); else { seen.disconnect(); seen.observe(host); }
+    strip.classList.toggle('is-tall', view.answer !== false && !light());
+    draw(true);
+    if (stateOf(view) === 'ready' || !seen) load(); else { seen.disconnect(); seen.observe(host); later(); }
     return host;
   }
-  return {ensure, sectionHTML, placeHTML, headline, model, mount, state: stateOf};
+  return {ensure, sectionHTML, placeHTML, peekHTML, headline, model, mount, state: stateOf};
 }

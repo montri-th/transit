@@ -71,8 +71,12 @@ export const FAMILIES = Object.freeze({
   ground: {open: {camera: 'model', frame: 'ground', zoom: 16.5, bearing: 28, scene: 'rest', aroundM: 300, hides: {tallM: 12, tall: 0.01, low: 0.1, own: 0.5}}, place: {ground: 'outline', xray: false, modelMaxM: 0}},
   // F5 neighbourhoods and areas: the opened thing is an outline; buildings inside it are the focus tier, none is coloured.
   area: {open: {camera: 'model', frame: 'area', bearing: 28, scene: 'rest', aroundM: 0}, place: {xray: false, rounded: true}},
-  // F6 routes and lines: a station opens like a place, a section like an area; the control lets the reader switch.
-  line: {open: {camera: 'eye', frame: 'point', zoom: 16, bearing: 28, scene: 'rest', aroundM: 450, eyeControl: true, lineCamera: 'model'}, place: {xray: false}},
+  // F6 routes and lines: the route is the subject. A station opens like a place, a section like an area, and every grey
+  // building is see-through at rest and while something is open: far ones as on every page, near ones halfway between those
+  // and the neighbours of an opened place (0.22 and 0.62). The page puts them under the first layer of its route, and its own
+  // scene draws the route only, on a cleared depth buffer, so no building ever stands in front of a station, a rail or a road.
+  line: {open: {camera: 'eye', frame: 'point', zoom: 16, bearing: 28, scene: 'rest', aroundM: 450, eyeControl: true, lineCamera: 'model'}, place: {xray: false},
+    greys: {rest: {city: 0.22, focus: 0.42, between: 0.42}, open: {city: 0.22, focus: 0.42, between: 0.42}}},
 });
 
 const merge = (a, b) => { const out = {...a}; for (const [k, v] of Object.entries(b || {})) out[k] = v && typeof v === 'object' && !Array.isArray(v) ? merge(a[k] || {}, v) : v; return out; };

@@ -36,7 +36,7 @@ import {renderInsightChart} from './charts.js';
 import {buildPipeline, pipelineSection} from './pipeline.js';
 import {loadMapLibrary, loadThree} from './vendors.js';
 import {installStationPins} from './pins.js';
-import {installRailLines, installOptionalLayers, installAreaLabels, RAIL_LAYERS} from './map-layers.js';
+import {installRailLines, installOptionalLayers, installAreaLabels, RAIL_LAYERS, firstLineLayerId} from './map-layers.js';
 import {installProvinceLayers, buildProvinceModel, PROVINCE_FILL_MAX_ZOOM, PROVINCE_LABEL_MAX_ZOOM} from './provinces.js';
 import {buildMapStyle, basemapPalette, TILEJSON_URL, MASSING_BEFORE, DATA_FILL_BEFORE} from './map-style.js';
 import {installMassing, outerRings} from './massing.js';
@@ -45,9 +45,17 @@ import {installScene, ELEVATION} from './scene.js';
 import {presetFor, applyPreset, fitPitched} from './camera.js';
 import {buildBreadcrumb, renderBreadcrumb, breadcrumbText} from './breadcrumb.js';
 import {createCodec, createNavigator} from './shell/url.js';
+import {createSubLevel, districtOfCode, provinceOfCode, fitArea} from './sublevel.js';
+import {areaName} from './shell/subareas.js';
+import {placeStations, buildStationModel, buildDistrictLevel, districtRank, renderStationArea} from './station-area.js';
 import {mapBudget, budgetPixelRatio, reloadOnContextLoss} from './shell/maplibre-guard.js';
 import {pageTitle} from './shell/title.js';
+import {createMarket} from './shell/market.js';
+import {pageFreshness} from './shell/fresh-line.js';
 import {decodeOperatorLogos, lineLogos, lineMark} from './operator-logos.js';
+
+const freshness = pageFreshness();        // which source waits for its next round (data/freshness.json)
+freshness.ready.then(() => drawChart());
 
 const $ = id => document.getElementById(id);
 const FIELDS = ['search', 'status', 'system', 'line', 'province'];
@@ -69,7 +77,7 @@ const state = {
   lineById: new Map(), stationById: new Map(), systemById: new Map(), complexById: new Map(), buildingsByStation: new Map(), sourcesById: new Map(),
   scopeStations: [], baseStations: [], focusStations: [],
   view: 'lines', page: 0,
-  focusMode: 'auto', selectedStationId: '', panel: {mode: 'overview', id: ''}, history: [], via: '',
+  focusMode: 'auto', selectedStationId: '', panel: {mode: 'overview', id: ''}, history: [], via: '', subLevel: null,
   map: null, loaded: false, mapTheme: '', initialCameraDone: false, tileTemplate: '', lastPreset: '',
   view3d: true, twoPoint: true, layers: {bus: false, stops: false, boat: false, srt: false, intercity: false, moto: false, air: false},
   pins: null, rail: null, optional: null, provinceLayers: null, provinceLabels: null, provinceModel: null, massing: null, scene: null, THREE: null,
@@ -94,12 +102,12 @@ const cssVar = (name, fallback) => getComputedStyle(document.documentElement).ge
 // grammar d · at · e · n · f.* · focus · view · v3d · cam, and opening a line or a station adds one browser history
 // entry, so the back button goes up a level. A line is a network (`n=line:<id>`), a station the thing open
 // (`e=station:<id>`, the id this dataset owns and the other demos link with, e.g. RAILCAT:BTS_SUKHUMVIT:E4); a
-// province is `at=BKK`. The filters are `f.q`, `f.status`, `f.system`, `f.layers`. Old links (?province=, ?line=,
+// province is `at=BKK`, a district `at=BKK/D/1030`, a subdistrict `at=BKK/S/103001`. The filters are `f.q`, `f.status`, `f.system`, `f.layers`. Old links (?province=, ?line=,
 // ?station= — the Hotel family links here with it — ?q=, ?status=, ?system=, ?layers=, ?focus=all, ?view3d=, the 0.1
 // ?bus=1 / ?boat=1) still open and are rewritten. `transit` is the code in the dataset registry; production has not
 // been checked for it, so the crumbs' production links carry no `d`.
 const nav = createNavigator(createCodec({
-  dataset: 'transit', levels: ['P'], place: {province: 'province'},
+  dataset: 'transit', levels: ['P', 'D', 'S'], place: {province: 'province', D: 'district', S: 'sub'}, provinceOf: provinceOfCode,
   items: {station: 'station'}, networks: {line: 'line'}, filters: ['q', 'status', 'system', 'layers'],
   rename: {focus: 'focus', view: 'view', view3d: 'v3d', cam: 'cam'},
 }), {onPop: restoreFromHistory});
@@ -112,13 +120,15 @@ function saveURL() {
   if (f.line) p.set('line', f.line);
   if (f.province) p.set('province', f.province);
   if (state.panel.mode === 'station' && state.panel.id) p.set('station', state.panel.id);
+  if (openDistrict()) p.set(state.panel.mode === 'area' ? 'district' : 'sub', state.panel.id);
   if (state.focusMode === 'none') p.set('focus', 'all');
   if (state.view !== 'lines') p.set('view', state.view);
   if (!state.view3d) p.set('view3d', '0');
   if (!state.twoPoint) p.set('cam', 'model');
   const on = MODE_LAYERS.filter(k => state.layers[k]);
   if (on.length) p.set('layers', on.join(','));
-  nav.commit(p);
+  nav.commit(p, {replace: Boolean(state.fell)});
+  state.fell = false;
 }
 
 /* ---------- theme ---------- */
@@ -146,12 +156,87 @@ function applyTheme() {
   if (state.data) drawChart();
 }
 
+/* ---------- เขต/อำเภอ → แขวง/ตำบล (js/sublevel.js, js/station-area.js, js/shell/subareas.js) ---------- */
+const stationPoint = s => (hasPoint(s) ? [s.lng, s.lat] : null);
+const subs = createSubLevel({
+  fetchJSON, index: () => ({}), buildModel: buildStationModel, pointOf: stationPoint, recordOf: () => 'stations',
+  words: {stations: {th: 'สถานี', en: ['station', 'stations'], none: ['สถานี', 'stations'], counts: ['จำนวนสถานี', 'stations']}},
+  onRead: onOutlines, onFail: (code, error) => { partial('subareas'); console.warn('Subdistrict outlines unavailable', code, error); onOutlines(code); },
+});
+/** The open district: the panel's own, or the one of the open subdistrict; '' without one. */
+const openDistrict = () => (state.panel.mode === 'area' ? state.panel.id : state.panel.mode === 'sub' ? districtOfCode(state.panel.id) : '');
+/** The names an area stands under: its district and its province. */
+const namesAbove = (district = openDistrict(), code = provinceOfCode(district)) => { const d = subs.store.find(district), p = provinceByCode(code); return {district: {th: d ? areaName(d) : '', en: d?.nameEn || ''}, province: {th: p?.th || '', en: p?.en || ''}}; };
+/** The stations of the open district, or of the open subdistrict, under the filters. */
+const openStations = () => (state.panel.mode === 'sub' ? state.subLevel?.rowsOf(state.panel.id) || [] : state.scopeStations.filter(s => s.area === openDistrict()));
+/**
+ * The stations of the open district by subdistrict (state.subLevel; null while the outlines of its province are read).
+ * The outlines give each station its district, by its own point. A code they do not hold opens the area above it, and so
+ * do outlines that did not arrive; the address is then rewritten without a step of its own (state.fell).
+ */
+function openLevel() {
+  const district = openDistrict(), province = provinceOfCode(district);
+  state.subLevel = null;
+  if (!district) return;
+  const read = subs.store.stateOf(province);
+  if (read === 'ready') placeStations(state.data.stations, subs.store, province, stationPoint);
+  if (read === 'failed' || (read === 'ready' && !subs.store.find(district))) { state.panel = {mode: 'overview', id: ''}; state.fell = true; return; }
+  state.subLevel = subs.open(district, state.scopeStations, 'stations');
+  if (state.panel.mode === 'sub' && !subs.holds(state.panel.id, 'stations')) { state.panel = {mode: 'area', id: district}; state.fell = true; }
+}
+/** The outlines of a province arrived (or did not): its panel lists its districts, an open one is read by its subdistricts and framed. */
+function onOutlines(province) {
+  if (!state.data || !state.ready || (provinceOfCode(openDistrict()) !== province && !(state.panel.mode === 'overview' && $('province').value === province))) return;
+  update({fit: Boolean(openDistrict()) && !state.subLevel});
+}
+/** Open a district or a subdistrict (the list, a crumb, a name or a fill on the map): its stations, and the map on it. */
+function selectArea(code) {
+  const district = districtOfCode(code), province = provinceOfCode(district);
+  if (![...$('province').options].some(o => o.value === province)) return;
+  if (state.panel.id !== code) pushHistory();
+  $('province').value = province;
+  $('line').value = ''; state.via = '';
+  state.panel = {mode: code === district ? 'area' : 'sub', id: code};
+  update({fit: true});
+  openMobilePanel();
+  announce(`เลือก${areaName(subs.store.find(code) || {level: 'D', name: '', province})}`);
+}
+/** Frame the open area by its outline, clear of the map's key; its province's stations while the outline is not read. */
+function fitOpenArea({instant = false} = {}) {
+  const a = subs.store.find(state.panel.id), feature = a && (state.subLevel?.index.byId.get(a.code)?.feature || subs.outline(openDistrict()));
+  if (!feature) return false;
+  const points = outerRings(feature).flat(), box = points.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(points[0], points[0])), preset = mobilePortrait() ? 'plan' : cameraPreset();
+  fitArea(state.map, box, {preset, padding: preset === 'plan' ? cameraPadding() : pitchedPadding(), key: $('map-legend'), feature, points, maxZoom: 16, minZoom: 7, animate: animate() && !instant});
+  state.lastPreset = preset;
+  return true;
+}
+/** The panel of the open district or subdistrict. */
+function stationPanel() {
+  const {mode, id} = state.panel, district = openDistrict(), province = provinceOfCode(district), level = state.subLevel;
+  if (!level) return subs.waitingHtml(district);
+  const rows = openStations(), names = namesAbove(district), sub = mode === 'sub' ? level.index.byId.get(id) : null, d = subs.store.find(district);
+  const common = {stations: rows, summary: summarize(rows, state.data.lines, state.data.complexes), lines: rankLines(rows, state.data.lines, state.data.systems).rows, asOf: state.data.meta?.asOf || ''};
+  if (sub) return renderStationArea({...common, area: sub, total: level.total, sub: subs.view(level, id, {names})});
+  const above = buildDistrictLevel(state.scopeStations, province, subs.store.districtsOf(province));
+  return renderStationArea({...common, area: {id: d.code, name: d.name, nameEn: d.nameEn, province}, total: above.total, rank: districtRank(above, d.code), lost: above.lost.count, subareas: subs.listHtml(level, {names})});
+}
+/** The districts of the chosen province by their stations: the way down from its panel; '' while the outlines are read. */
+function districtsHTML(province) {
+  if (!province || $('line').value) return '';
+  subs.store.ensure(province);
+  if (subs.store.stateOf(province) !== 'ready') return '';
+  placeStations(state.data.stations, subs.store, province, stationPoint);
+  return subs.listHtml(buildDistrictLevel(state.scopeStations, province, subs.store.districtsOf(province)), {names: namesAbove('', province), limit: 5});
+}
+
 /* ---------- selection ---------- */
 function update({fit = false} = {}) {
   const f = values();
   state.scopeStations = filterStations(state.data.stations, {...f, line: ''}, state.data.lines);
   const line = selectedLine();
-  state.baseStations = line ? state.scopeStations.filter(s => (s.lineIds || []).includes(line.id)) : state.scopeStations;
+  if (line && openDistrict()) state.panel = {mode: 'overview', id: ''};      // a line runs through many districts: it is read whole
+  openLevel();
+  state.baseStations = line ? state.scopeStations.filter(s => (s.lineIds || []).includes(line.id)) : openDistrict() ? openStations() : state.scopeStations;
   state.page = 0;
 
   // Keep the panel honest: drop a station that left the filtered scope.
@@ -226,7 +311,9 @@ function renderCrumbs() {
   const station = currentStation();
   const line = state.panel.mode === 'line' ? selectedLine() : (station && state.via && (station.lineIds || []).includes(state.via) ? state.lineById.get(state.via) : null);
   const provinceCode = station?.provinceCode || $('province').value || '';
-  const crumbs = buildBreadcrumb({provinceCode, line: line ? {id: line.id, name: line.name} : null, station: station ? {id: station.id, name: station.name} : null});
+  // The district and subdistrict of what is open, once the outlines are read; a line the reader came through takes their place.
+  const sub = state.panel.mode === 'sub' ? subs.crumb(state.panel.id) : station && !line ? subs.crumbOf(station, 'stations') : null, district = subs.store.find(openDistrict() || (line ? '' : station?.area || ''));
+  const crumbs = buildBreadcrumb({provinceCode, area: district ? {id: district.code, name: district.name, province: district.province} : null, sub, line: line ? {id: line.id, name: line.name} : null, station: station ? {id: station.id, name: station.name} : null});
   $('crumbs').innerHTML = renderBreadcrumb(crumbs);
   // Tab title: what the view shows, then the product, ≤ 60 characters (LDS FAVICON-01, js/shell/title.js).
   document.title = pageTitle(station ? `สถานี${station.name}` : state.panel.mode === 'line' && line ? line.name
@@ -237,6 +324,15 @@ function renderCrumbs() {
 /* ---------- panel ---------- */
 /** The one mark of a line (service brand, else agency) for a row or a chip; null without the logo file. */
 const lineLogoFor = id => lineMark(state.lineById.get(id), state.systemById, state.operatorLogos);
+
+// Reading the market (shared shell, js/shell/market.js): the area on screen, or the whole country without one, or the station that is open.
+const market = createMarket({fetchJSON, dataset: 'transit'});
+function marketView() {
+  if (['area', 'sub'].includes(state.panel.mode)) return {code: `${provinceOfCode(state.panel.id)}/${state.panel.mode === 'sub' ? 'S' : 'D'}/${state.panel.id}`};
+  const {mode} = state.panel, s = mode === 'station' && currentStation(), p = s && displayPoint(s);
+  if (s) return p ? {lon: p[0], lat: p[1], province: s.provinceCode || ''} : {code: s.provinceCode || ''};
+  return mode === 'overview' || !mode ? {code: $('province').value || 'TH'} : null;
+}
 
 function renderPanel() {
   const view = $('panel-view');
@@ -251,6 +347,7 @@ function renderPanel() {
     if (detail && off >= 20) detail.displayNote = `บนแผนที่วางสถานีที่อาคารสถานีจาก OpenStreetMap ห่างจุดอ้างอิงนี้ ${num(Math.round(off / 10) * 10)} ม.`;
     html = renderStation(detail, {lineById: state.lineById, logoFor: lineLogoFor});
   }
+  else if (openDistrict()) html = stationPanel();
   if (!html) {
     const insight = computeInsight(state.scopeStations, state.data.complexes || []);
     const ranking = rankLines(state.scopeStations, state.data.lines, state.data.systems).rows;
@@ -258,12 +355,13 @@ function renderPanel() {
     const summary = summarize(state.scopeStations, state.data.lines, state.data.complexes);
     // TS-23: the lines under construction in the selection and what their sources state, on one time axis.
     const pipeline = pipelineSection(buildPipeline(state.scopeStations, state.data.lines, {asOf: state.data.meta?.asOf || ''}), summary);
-    html = renderOverview({insight, summary, lineRanking: ranking, provinces, logoFor: lineLogoFor, focusMode: state.focusMode, asOf: state.data.meta?.asOf || '', provinceName: provinceByCode($('province').value)?.th || '', pipeline});
+    html = renderOverview({insight, summary, lineRanking: ranking, provinces, logoFor: lineLogoFor, focusMode: state.focusMode, asOf: state.data.meta?.asOf || '', provinceName: provinceByCode($('province').value)?.th || '', pipeline, districts: districtsHTML($('province').value)});
     renderMapAha(insight);
   } else {
     $('map-aha').hidden = true;
   }
   view.innerHTML = html;
+  market.mount(view, marketView());
   view.dataset.mode = mode;
   if (mode === 'station') renderStationModes();
   const key = `${mode}:${state.panel.id}:${$('line').value}:${$('province').value}`;
@@ -287,6 +385,7 @@ function goBack() {
   // Every level is a browser history entry (citymeter-shell): go up the way the browser's button does.
   if (nav.canGoBack()) { nav.back(); return; }
   const previous = state.history.pop();
+  if (!previous && state.panel.mode === 'sub') { state.panel = {mode: 'area', id: openDistrict()}; update({fit: true}); return; }
   if (!previous || previous.mode === 'overview') { $('line').value = previous?.line || ''; state.panel = {mode: 'overview', id: ''}; state.via = ''; update({fit: true}); return; }
   $('line').value = previous.line || '';
   state.panel = {mode: previous.mode, id: previous.id};
@@ -346,7 +445,7 @@ function resetToOverview({fit = true} = {}) {
 function clearFilter(key) {
   if (key === 'all') { $('filters').reset(); $('status').value = 'current'; $('line').value = ''; resetToOverview(); return; }
   $(key).value = key === 'status' ? 'current' : '';
-  if (key === 'line') { resetToOverview(); return; }
+  if (key === 'line' || (key === 'province' && openDistrict())) { resetToOverview(); return; }
   update({fit: key !== 'search'});
 }
 
@@ -358,6 +457,7 @@ function onPanelAction(event) {
     case 'select-line': selectLine(id); break;
     case 'select-station': selectStation(id); break;
     case 'select-province': selectProvince(id); break;
+    case 'select-area': case 'select-sub': case 'crumb-area': case 'crumb-sub': selectArea(id); break;
     case 'back': goBack(); break;
     case 'explore-top': exploreTop(); break;
     case 'clear-focus': clearFocus(); break;
@@ -380,8 +480,16 @@ function renderLegend() {
   const atProvince = provinceZoom();
   const model = state.provinceModel;
   const steps = $('legend-steps');
-  $('legend-areas').hidden = !atProvince;
-  if (atProvince) {
+  const sub = state.subLevel;
+  $('legend-areas').hidden = !atProvince && !sub;
+  $('legend-title').textContent = sub ? `${subs.word(sub)} · จำนวนสถานี` : 'จังหวัด · จำนวนสถานี';
+  if (sub) {
+    // The open district is read by its subdistricts: their own classes, and the hatch where one is not known.
+    const c = sub.model.classes;
+    steps.innerHTML = (c.classes.length ? c.classes.map(x => `<span class="legend-step"><i style="background:${x.fill}" aria-hidden="true"></i>${esc(x.label)}</span>`).join('') : '<span class="hint">ไม่พบสถานีในตัวกรองนี้</span>') +
+      (sub.model.zeroCount ? `<span class="legend-step" title="ไม่พบสถานีใน${subs.word(sub)}นี้ตามตัวกรอง"><i class="legend-zero" aria-hidden="true"></i>0</span>` : '') + subs.key(sub, 'จำนวนสถานี', namesAbove()).hatch;
+    $('legend-areas').title = subs.key(sub, 'จำนวนสถานี', namesAbove()).title;
+  } else if (atProvince) {
     if (!model || !model.classes.classes.length) steps.innerHTML = '<span class="hint">ไม่มีจังหวัดที่มีสถานีในตัวกรองนี้</span>';
     else {
       steps.innerHTML = model.classes.classes.map(c => `<span class="legend-step"><i style="background:${c.fill}" aria-hidden="true"></i>${esc(c.label)}</span>`).join('') +
@@ -413,7 +521,7 @@ function ridershipMetrics() {
     const complex = r.shared ? state.complexById.get(s.complexId) : null;
     g.values.push({stationId: s.id, name: complex ? `${complex.name} (รวม ${num(complex.lineIds.length)} สาย)` : s.name, value: r.value, lineIds: complex ? complex.lineIds : s.lineIds});
   }
-  return [...groups.values()].filter(g => g.aggregation !== 'sum_of_available_months').sort((a, b) => b.values.length - a.values.length);
+  return [...groups.values()].filter(g => g.aggregation !== 'sum_of_available_months' && freshness.usable(g.key.startsWith('bts_') ? 'bts-riders' : 'arl-riders')).sort((a, b) => b.values.length - a.values.length);
 }
 function drawChart() {
   if (!state.data) return;
@@ -493,7 +601,7 @@ function focusPoints() {
   if (st && hasPoint(st)) return [displayPoint(st)];
   const line = selectedLine();
   if (line) return state.scopeStations.filter(s => (s.lineIds || []).includes(line.id) && hasPoint(s)).map(s => [s.lng, s.lat]);
-  if (state.focusMode === 'auto') {
+  if (state.focusMode === 'auto' && !openDistrict()) {
     const hubs = computeInsight(state.scopeStations, state.data.complexes || []).hubs.filter(h => Number.isFinite(h.lat));
     if (hubs.length) return hubs.map(h => [h.lng, h.lat]);
   }
@@ -503,6 +611,7 @@ function focusPoints() {
 function fitMap({instant = false} = {}) {
   if (!state.loaded) return;
   if (state.panel.mode === 'station') { const st = currentStation(); if (st) frameStation(st, {instant}); return; }
+  if (openDistrict() && fitOpenArea({instant})) return;
   const pts = focusPoints();
   if (!pts.length) return;
   const b = pts.reduce((acc, p) => acc.extend(p), new maplibregl.LngLatBounds(pts[0], pts[0]));
@@ -596,9 +705,10 @@ function updateSpatialLayers() {
   const map = state.map;
   const focus = focusLineIds();
   const code = $('province').value;
-  const pm = state.provinceLayers?.update({rows: provinceScopeStations(), selectedCode: code, visible: true, datasetCodes: datasetProvinceCodes}) || null;
+  const pm = state.provinceLayers?.update({rows: provinceScopeStations(), selectedCode: code, visible: true, datasetCodes: datasetProvinceCodes, bare: Boolean(state.subLevel)}) || null;
   state.provinceModel = pm;
-  state.provinceLabels?.update(pm ? pm.provinces.filter(p => p.stations > 0 || p.code === code).map(p => ({id: p.code, name: p.name, count: p.stations, state: p.state, quiet: Boolean(code) && p.code !== code, labelPoint: p.feature.properties?.labelPoint, feature: p.feature})) : [], {selectedId: code, visible: true, LngLatBounds: maplibregl.LngLatBounds});
+  state.provinceLabels?.update(pm ? pm.provinces.filter(p => (p.stations > 0 || p.code === code) && !(state.subLevel && p.code === code)).map(p => ({id: p.code, name: p.name, count: p.stations, state: p.state, quiet: Boolean(code) && p.code !== code, labelPoint: p.feature.properties?.labelPoint, feature: p.feature})) : [], {selectedId: code, visible: true, LngLatBounds: maplibregl.LngLatBounds});
+  subs.draw({level: state.subLevel, selected: state.panel.mode === 'sub' ? state.panel.id : ''});
   renderLegend();
   state.rail?.update({focusLineIds: focus, selectedLineId: state.panel.mode === 'line' ? $('line').value : '', visibleLineIds: new Set(state.scopeStations.flatMap(s => s.lineIds || []))});
   state.rail?.setMode(state.view3d && Boolean(state.scene));
@@ -616,19 +726,27 @@ function updateSpatialLayers() {
   const c = map.getCenter();
   const anchors = focusPoints().sort((a, b) => Math.hypot(a[0] - c.lng, a[1] - c.lat) - Math.hypot(b[0] - c.lng, b[1] - c.lat)).slice(0, state.panel.mode === 'station' ? 1 : 6);
   const hosts = (state.buildingGeo?.features || []).flatMap(outerRings);
-  state.massing?.update({regions: state.view3d ? anchors.map(p => circleRing(p, state.panel.mode === 'station' ? STATION_RADIUS_M : FOCUS_RADIUS_M)) : [], hosts, anchors, enabled: true, city: state.view3d, zoom: map.getZoom(), latitude: c.lat})?.catch(e => console.warn('Massing', e));
+  // No building stands over the colours of an open district; they come with the closer view of a subdistrict or a station.
+  const coloured = state.panel.mode === 'area' && subs.coloured();
+  state.massing?.update({regions: state.view3d && !coloured ? anchors.map(p => circleRing(p, state.panel.mode === 'station' ? STATION_RADIUS_M : FOCUS_RADIUS_M)) : [], hosts, anchors, enabled: true, city: state.view3d, zoom: map.getZoom(), latitude: c.lat})?.catch(e => console.warn('Massing', e));
   state.pins?.layout();
 }
 
 function disposeSpatial() {
   for (const k of ['scene', 'massing', 'rail', 'optional', 'provinceLayers']) { try { state[k]?.dispose(); } catch (e) { console.warn('dispose', k, e); } state[k] = null; }
+  subs.dispose();
 }
 
 function installSpatialLayers() {
   const map = state.map;
   state.loaded = true;
   const palette = basemapPalette(theme());
-  state.provinceLayers = state.provinces?.features?.length ? installProvinceLayers(map, state.provinces, {onSelect: code => selectProvince(code)}) : null;
+  state.provinceLayers = state.provinces?.features?.length ? installProvinceLayers(map, state.provinces, {onSelect: code => { if (!openDistrict()) selectProvince(code); }}) : null;
+  // The subdistricts of the open district, under the roads, the lines and the stations (js/sublevel.js); a press on a line or a station goes first.
+  try {
+    subs.install(map, {container: $('map'), beforeId: firstLineLayerId(map), onColours: () => updateSpatialLayers(), onPick: code => { if (state.panel.id !== code) selectArea(code); },
+      accept: e => !e.originalEvent?.__citymeterSceneHandled && !(map.getLayer(RAIL_LAYERS.hit) && map.queryRenderedFeatures(e.point, {layers: [RAIL_LAYERS.hit]}).length)});
+  } catch (e) { console.warn('Subdistricts unavailable', e); }
   state.optional = installOptionalLayers(map, {beforeId: DATA_FILL_BEFORE, onPick: showContextPopup});
   state.rail = installRailLines(map, state.railGeo, {beforeId: MASSING_BEFORE, onSelect: id => selectLine(id, {fromMap: true})});
   // The buildings stand under the lines: a rail is drawn over what it passes, never behind it.
@@ -783,7 +901,7 @@ function initMap() {
   state.mapTheme = theme();
   state.map = new maplibregl.Map({container: 'map', pixelRatio: budgetPixelRatio(mapBudget()), maxTileCacheZoomLevels: mapBudget().cacheZoomLevels, center: BANGKOK.center, zoom: BANGKOK.zoom, pitch: 0, maxPitch: 85, attributionControl: {compact: true}, style: buildMapStyle(state.mapTheme)});
   state.map.addControl(new maplibregl.NavigationControl({showCompass: true, visualizePitch: true}), 'top-right');
-  state.provinceLabels = installAreaLabels(state.map, $('map'), {className: 'province-label', hostId: 'province-labels', hostLabel: 'จังหวัดบนแผนที่', minZoom: 0, maxZoom: PROVINCE_LABEL_MAX_ZOOM, verb: 'กดเพื่อดูจังหวัด', unit: 'สถานี', onSelect: code => selectProvince(code), reservedBottom: () => $('insights').getBoundingClientRect().height + 12});
+  state.provinceLabels = installAreaLabels(state.map, $('map'), {className: 'province-label', hostId: 'province-labels', hostLabel: 'จังหวัดบนแผนที่', minZoom: 0, maxZoom: PROVINCE_LABEL_MAX_ZOOM, verb: 'กดเพื่อดูจังหวัด', unit: 'สถานี', onSelect: code => selectProvince(code), reservedBottom: () => $('insights').getBoundingClientRect().height + 12, avoid: '.subarea-chip:not([hidden])'});
   state.pins = installStationPins(state.map, $('map'), {
     reservedBottom: () => $('insights').getBoundingClientRect().height + 12,
     altitude: row => (!state.view3d || !state.scene ? 0 : Math.max(row.elevation === 'elevated' ? ELEVATION.elevated + 3 : 0, Number.isFinite(row.buildingTop) ? row.buildingTop + 2 : 0)),
@@ -911,6 +1029,9 @@ function restoreFromURL() {
   const listed = (p.get('layers') || '').split(',');
   for (const k of MODE_LAYERS) state.layers[k] = listed.includes(k) || p.get(k) === '1';   // bus=1 / boat=1 links of 0.1 still work
   if ($('line').value) { state.panel = {mode: 'line', id: $('line').value}; state.via = $('line').value; }
+  // A district or a subdistrict names its province by its code; whether there is one is known once the outlines are read (openLevel).
+  const code = p.get('sub') || p.get('district') || '', over = /^\d{4}(\d\d)?$/.test(code) ? provinceOfCode(districtOfCode(code)) : '';
+  if (over && !$('line').value && [...$('province').options].some(o => o.value === over)) { $('province').value = over; state.panel = {mode: code.length === 4 ? 'area' : 'sub', id: code}; }
   if (p.get('station') && state.stationById.has(p.get('station'))) state.panel = {mode: 'station', id: p.get('station')};
 }
 
@@ -935,6 +1056,7 @@ function wireEvents() {
     timer = setTimeout(() => {
       state.history = [];
       if (f === 'line') { if ($('line').value) { selectLine($('line').value); return; } state.via = ''; state.panel = {mode: 'overview', id: ''}; }
+      else if (f === 'province' && openDistrict()) state.panel = {mode: 'overview', id: ''};
       else if (state.panel.mode === 'station') state.panel = $('line').value ? {mode: 'line', id: $('line').value} : {mode: 'overview', id: ''};
       update({fit: f !== 'search'});
     }, f === 'search' ? 180 : 0);
@@ -1033,6 +1155,7 @@ function indexData() {
  */
 const PARTIAL = {
   'data/provinces.geojson': ['กรอบจังหวัด', 'แผนที่ไม่แสดงขอบจังหวัด', 'Province outlines', 'The map shows no province outlines'],
+  'subareas': ['ขอบเขตแขวง/ตำบล', 'หน้านี้แสดงได้ถึงระดับจังหวัด ตัวเลขยังครบ', 'Subdistrict outlines', 'The page goes down to provinces only; the figures are complete'],
   'basemap': ['แผนที่ฐาน', 'ถนน แหล่งน้ำ และอาคารพื้นหลังอาจไม่แสดง ข้อมูลในแผงและตารางยังใช้ได้', 'Basemap', 'Roads, water and background buildings may be missing; the panel and the table still work'],
   'data/rail-lines.geojson': ['แนวเส้นทางรถไฟฟ้า', 'แผนที่ไม่แสดงแนวเส้นทาง', 'Rail lines', 'The map shows no rail lines'],
   'data/station-buildings.geojson': ['อาคารสถานี', 'สถานีไม่แสดงเป็นอาคารบนแผนที่', 'Station buildings', 'Stations are not drawn as buildings on the map'],
@@ -1067,6 +1190,8 @@ async function init() {
     try { $('theme').value = localStorage.getItem('citymeter-transit-theme') || 'auto'; } catch {}
     applyTheme();
     wireEvents();
+    // A link to a district or a subdistrict waits a moment for the outlines of its province, so the page opens on it.
+    if (openDistrict()) await Promise.race([subs.ensure(openDistrict()), new Promise(resolve => setTimeout(resolve, 2500))]);
     update();
     if (state.panel.mode !== 'overview') openMobilePanel();
     state.ready = true;
