@@ -10,7 +10,7 @@ const app = read('js/app.js'), scene = read('js/scene.js'), look = read('js/look
 const rails = existsSync(new URL('../js/map-light.js', import.meta.url));
 
 test('every grey building is see-through, near or far, at rest or while something is open', () => {
-  const preset = sceneFor('line').greys;
+  const preset = sceneFor('place').greys;
   for (const state of ['rest', 'open']) {
     const g = LOOK.grey(state);
     assert.deepEqual(g, LOOK.greys[state]);

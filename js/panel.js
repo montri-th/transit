@@ -60,7 +60,7 @@ export function metricTile(value, label, kind = 'plain') {
  * focusMode: 'auto' (default — the top hubs carry the detail, the rest is quiet),
  * 'explicit' (a chosen line) or 'none' (everything in detail).
  */
-export function renderOverview({insight, summary, lineRanking = [], provinces = [], focusMode = 'auto', asOf = '', provinceName = '', logoFor = () => null, pipeline = ''}) {
+export function renderOverview({insight, summary, lineRanking = [], provinces = [], focusMode = 'auto', asOf = '', provinceName = '', logoFor = () => null, pipeline = '', districts = ''}) {
   let aha;
   if (!summary.stations) {
     aha = `<section class="aha" aria-label="ข้อค้นพบ"><p class="eyebrow">ข้อค้นพบแรก</p><h2>ไม่พบสถานีตามตัวกรองนี้</h2>
@@ -101,7 +101,7 @@ export function renderOverview({insight, summary, lineRanking = [], provinces = 
     <div class="section-heading"><h3 id="province-title">จังหวัดที่มีสถานี</h3><span class="hint">${num(provinces.length)} จังหวัด</span></div>
     <ul class="province-list">${provinces.slice(0, 20).map(p => `<li><button type="button" class="province-row" data-action="select-province" data-id="${esc(p.code)}" aria-label="${esc(p.name)} ${num(p.stations)} สถานี ${num(p.lines)} สาย กดเพื่อดูจังหวัด"><i class="province-swatch" style="background:${esc(p.fill)}" aria-hidden="true"></i><span class="province-name">${esc(p.name)}</span><span class="province-count data-number">${num(p.stations)}<small>สถานี · ${num(p.lines)} สาย</small></span></button></li>`).join('')}</ul>
   </section>` : '';
-  return `${aha}${metrics}${lineList}${pipeline}${provinceList}<p class="hint panel-foot">CityMETER Transit · ข้อมูล ${esc(thaiDate(asOf))}</p>`;
+  return `${aha}${metrics}${districts}${lineList}${pipeline}${provinceList}<p class="hint panel-foot">CityMETER Transit · ข้อมูล ${esc(thaiDate(asOf))}</p>`;
 }
 
 /* ---------- Line profile ---------- */
@@ -154,7 +154,7 @@ export function renderStation(d, {lineById, logoFor = () => null}) {
   const lines = (s.lineIds || []).map(id => lineById.get(id)).filter(Boolean);
   const complexLines = (d.complex?.lineIds || []).map(id => lineById.get(id)).filter(l => l && !lines.includes(l));
   const lineChips = [...lines, ...complexLines].map(l => `<li><button type="button" class="line-chip" data-action="select-line" data-id="${esc(l.id)}">${swatch(l, {construction: l.status === 'construction'})}${logoPlate(logoFor(l.id), {height: 18})}<span>${esc(l.name)}${s.codes?.length && lines.includes(l) ? ` <small class="data-number">${esc(s.codes.join(' / '))}</small>` : ''}</span></button></li>`).join('');
-  const ridership = (d.ridership || []).map(r => `<dd><strong class="data-number">${num(r.value)}</strong> ${esc(r.unit)}<br><span class="hint">${esc(r.label)} · ${esc(r.period)}${r.source ? ` · ${link(r.source, r.dataset ? 'แหล่ง' : 'แหล่ง')}` : ''}</span></dd>`).join('');
+  const ridership = (d.ridership || []).map(r => `<dd data-metric="${esc(r.metric)}"><strong class="data-number">${num(r.value)}</strong> ${esc(r.unit)}<br><span class="hint">${esc(r.label)} · ${esc(r.period)}${r.source ? ` · ${link(r.source, r.dataset ? 'แหล่ง' : 'แหล่ง')}` : ''}</span></dd>`).join('');
   const c = d.construction;
   const work = c ? `<dt>ก่อสร้าง</dt><dd>${esc(c.stage || '')}${c.projectStage ? `<br><span class="hint">โครงการ: ${esc(c.projectStage)}</span>` : ''}${Number.isFinite(c.percent) ? `<br><span class="progress" role="img" aria-label="ความคืบหน้า${esc(c.percentScope || '')} ${dec(c.percent)} เปอร์เซ็นต์"><span class="progress-track"><span class="progress-fill" style="width:${Math.max(1, Math.min(100, c.percent))}%"></span></span><span class="progress-value">${dec(c.percent)}%</span></span><span class="hint">${esc(c.percentScope || '')}${c.period ? ` ณ ${esc(thaiDate(c.period))}` : ''}</span>` : ''}${!Number.isFinite(c.percent) && c.period ? `<br><span class="hint">หลักฐานล่าสุด ${esc(thaiDate(c.period))}</span>` : ''}</dd>
       ${Number.isFinite(c.projectPercent) ? `<dt>ทั้งโครงการ</dt><dd><strong class="data-number">${dec(c.projectPercent)}%</strong><br><span class="hint">${esc(c.projectMetric || '')}${c.projectPeriod ? ` · ${esc(thaiDate(c.projectPeriod))}` : ''}${c.evidence ? ` · ${link(c.evidence, 'แหล่ง')}` : ''}</span></dd>` : ''}

@@ -23,6 +23,7 @@
  * a flat view, so fitPitched starts from that answer and zooms out in 0.1 steps
  * until every corner of the box projects inside the padded viewport.
  */
+import {roomier} from './shell/camera.js';
 export const DEFAULT_FOV = 36.87;
 
 export const CAMERA = Object.freeze({
@@ -131,6 +132,7 @@ function searchZoom(map, corners, padding, zoom, minZoom, maxZoom) {
  */
 export function fitPitched(map, bounds, {preset = 'city', padding = {top: 24, bottom: 24, left: 24, right: 24}, maxZoom = 16, animate = true, duration = 650, minZoom = 10, points = null, shift = null, apply = true, recenter = false} = {}) {
   const p = CAMERA[preset] || CAMERA.plan;
+  if (!p.pitch) padding = roomier(map, bounds, padding);
   const start = {center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), padding: map.getPadding()};
   setFov(map, p.fov);
   // A pitched camera sees much more ground above the centre than below it, so the

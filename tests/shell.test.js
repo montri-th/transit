@@ -1774,7 +1774,8 @@ test('scene.js: six families read one table; a colour that carries data is opaqu
   for (const f of Object.keys(FAMILIES)) {
     const look = sceneFor(f);
     assert.equal(look.place.opacity, 1); assert.equal(look.data.opacity, 1);
-    assert.deepEqual(look.grey('rest'), {city: 0.22, focus: 1, between: 0.18}); assert.deepEqual(look.grey('open'), {city: 0.16, focus: 0.62, between: 0.14});
+    const route = {city: 0.22, focus: 0.42, between: 0.42};      // the route is the subject: its buildings are see-through in every state (0.10.0)
+    assert.deepEqual(look.grey('rest'), f === 'line' ? route : {city: 0.22, focus: 1, between: 0.18}); assert.deepEqual(look.grey('open'), f === 'line' ? route : {city: 0.16, focus: 0.62, between: 0.14});
     assert.ok(Object.isFrozen(look) && Object.isFrozen(look.open));
     assert.ok(look.cornerM(16) >= 3 && look.cornerM(16) <= 12 && look.offsetM(6) >= 1);
   }
@@ -1877,4 +1878,21 @@ test('market.js, its stylesheet and its icons travel together: the module reads 
   for (const k of ['mount', 'ensure', 'sectionHTML', 'placeHTML', 'headline']) assert.equal(typeof market[k], 'function', k);
   const css = readFileSync(new URL('../market.css', import.meta.url), 'utf8');
   assert.match(css, /market-icons\.woff2/); assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /font-size:\s*(?:[0-9]|1[01])px/, 'no text under 12 px');
+});
+
+test('a flat view takes the room beside the key when that shows the area larger; a phone and a page without a key keep their own (0.10.0)', async () => {
+  const {roomier} = await import('../js/shell/camera.js'), rect = (left, top, width, height) => ({getBoundingClientRect: () => ({left, top, width, height, right: left + width, bottom: top + height})});
+  const map = (width, height, [w, h]) => ({getContainer: () => rect(0, 48, width, height), cameraForBounds: (_, {padding: p}) => ({zoom: Math.log2(Math.min((width - p.left - p.right) / w, (height - p.top - p.bottom) / h))})});
+  const over = {top: 62, right: 24, left: 24, bottom: 280}, key = rect(8, 350, 380, 220), tray = rect(0, 574, 928, 52), tall = [1, 1.9], wide = [3, 1];
+  assert.deepEqual(roomier(map(928, 578, tall), null, over, {key, tray}), {top: 62, right: 64, left: 404, bottom: 106}, 'a tall country stands beside the key');
+  assert.equal(roomier(map(928, 578, wide), null, over, {key, tray}), over, 'a wide province stays over it');
+  assert.equal(roomier(map(393, 700, tall), null, over, {key, tray}), over, 'a phone');
+  assert.equal(roomier(map(928, 578, tall), null, over, {key: null, tray}), over, 'no key');
+  assert.equal(roomier({}, null, over, {key, tray}), over, 'a map that is not there yet');
+});
+
+test('in the family of routes every grey building is see-through, at rest and while something is open (0.10.0)', async () => {
+  const {sceneFor} = await import('../js/shell/scene.js'), line = sceneFor('line'), place = sceneFor('place');
+  for (const state of ['rest', 'open']) for (const tier of ['city', 'focus', 'between']) assert.ok(line.grey(state)[tier] < 0.5, `${state} ${tier}`);
+  assert.equal(line.place.opacity, 1, 'the open station stays opaque'); assert.equal(place.grey('rest').focus, 1, 'the neighbours of a place stay solid');
 });

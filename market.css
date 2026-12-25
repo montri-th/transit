@@ -8,7 +8,7 @@
 @font-face { font-family: "CityMETER Market Icons"; src: url("js/shell/market-icons.woff2") format("woff2"); font-weight: 300; font-style: normal; font-display: block; }
 .mk-ico { flex: none; display: inline-block; inline-size: 20px; block-size: 20px; overflow: hidden; visibility: hidden; font: 300 20px/1 "CityMETER Market Icons"; font-synthesis: none; letter-spacing: normal; color: var(--text-secondary); }
 .has-icons .mk-ico { visibility: visible; }
-.mk-host { min-inline-size: 0; }
+.mk-host { min-inline-size: 0; scroll-margin-block-start: calc(var(--mk-top, 0px) + 8px); }
 .mk { --mk-band: #DAEAEA; --mk-line: #236A5E; min-inline-size: 0; container: mk / inline-size; }
 .mk, .mk-block, .mk-verdict { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .mk-block { padding-block-start: 16px; border-block-start: 1px solid var(--border-hairline); scroll-margin-block-start: calc(var(--mk-top, 0px) + 60px); }
@@ -42,6 +42,22 @@
 .mk-line-to b { font-size: 16px; }
 .mk-line-to::after { content: ""; inline-size: 7px; block-size: 7px; border: solid var(--text-secondary); border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
 .mk-flip { padding: 8px 12px; border: 1px dashed var(--border-emphasis); border-radius: var(--radius-sm, 10px); font-size: 14px; line-height: 1.5; }
+
+/* the strip under the page's own answer: what the section found, and the way to it; `is-tall` keeps the room of one finding from the start */
+.mk-peek { gap: 0; align-content: center; margin-block-start: -8px; padding: 4px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm, 10px); }
+.mk-peek:empty { display: none; }
+@media (max-width: 760px) and (orientation: portrait) { .panel[data-sheet="peek"] .mk-peek { display: none; } }   /* a sheet at its peek: name and facts */
+.detail-head > .mk-peek { grid-column: 1 / -1; flex: 1 1 100%; margin-block: 6px; }
+.mk-peek.is-tall { min-block-size: 104px; box-sizing: border-box; }
+.mk-tops li { border-block-end: 1px solid var(--border-hairline); }
+.mk-tops .mk-cue { display: inline-block; margin-inline: 1px 7px; }
+.mk-tops small { margin-inline-end: 4px; font-size: 12px; color: var(--text-secondary); }
+.mk-tops button.mk-line-to { grid-template-columns: minmax(0, 1fr); font-size: 13px; }
+.mk-tops .mk-line-to::after { display: none; }
+.mk-tops .mk-line-to b { font-size: 14px; }
+.mk button.mk-read { display: grid; align-content: center; gap: 2px; inline-size: 100%; padding: 6px 0; border: 0; border-radius: 4px; line-height: 1.4; text-align: start; white-space: normal; }
+.mk-read b { font-size: 14px; }
+.mk-read small { font-size: 13px; font-weight: 400; color: var(--text-secondary); }
 
 /* the jump row stays at the top of the panel while the section is on screen, on its own ground */
 .mk-jump { position: sticky; inset-block-start: var(--mk-top, 0px); z-index: 2; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding-block: 4px; background: var(--surface-card); border-block-end: 1px solid var(--border-hairline); }
@@ -186,6 +202,13 @@
 .mk-fold > summary { display: flex; align-items: center; min-block-size: 44px; inline-size: fit-content; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .mk-fold dt { margin-block-start: 8px; font-size: 13px; font-weight: 600; }
 .mk-fold dd { font-size: 13px; line-height: 1.6; color: var(--text-secondary); }
+/* a block of the page that shows the same people as the section stands closed under it, its own heading opens it */
+.mk-own > summary { display: grid; grid-template-columns: minmax(0, 1fr) 12px; align-items: center; gap: 8px; min-block-size: 44px; list-style: none; cursor: pointer; }
+.mk-own > summary::-webkit-details-marker { display: none; }
+.mk-own > summary::after { content: ""; inline-size: 7px; block-size: 7px; margin-block-start: -4px; border: solid var(--text-secondary); border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+.mk-own[open] > summary::after { margin-block-start: 4px; rotate: 225deg; }
+.mk-own > summary:focus-visible { outline: 3px solid var(--interaction-focus-ring); outline-offset: 2px; border-radius: 4px; }
+.mk-own > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding-block-start: 6px; }
 @media (pointer: coarse) { .mk-note a { display: inline-block; padding-block: 11px; } }
 
 .mk-src:empty { display: none; }

@@ -167,6 +167,21 @@ function cornersInside(map, corners, padding) {
 }
 
 /**
+ * Room for a flat view: clear of the key either over it (the padding a page hands in) or beside it, whichever shows the area
+ * larger (0.10.0; the rule Population and Road Accessibility already had). The key is `#map-legend`, the tray under the map
+ * `#insights`; a phone, or a page without them, keeps the padding it computed.
+ */
+export function roomier(map, bounds, over, {key = globalThis.document?.getElementById('map-legend'), tray = globalThis.document?.getElementById('insights')} = {}) {
+  const frame = map.getContainer?.()?.getBoundingClientRect?.(), k = key?.getBoundingClientRect?.();
+  if (!(frame?.width > 700) || !(k?.height > 0) || typeof map.cameraForBounds !== 'function') return over;
+  // The table (`#results`) opens over the map as the chart tray does: whichever stands higher is the floor.
+  const low = Math.max(0, ...[tray, globalThis.document?.getElementById('results')].map(x => x?.getBoundingClientRect?.()).filter(t => t?.height > 0).map(t => frame.bottom - t.top));
+  const beside = {top: over.top, right: Math.max(over.right, 64), left: Math.min(frame.width * 0.6, k.right - frame.left + 16), bottom: Math.min(frame.height * 0.74, low + 54)};
+  const zoom = padding => map.cameraForBounds(bounds, {padding})?.zoom ?? -Infinity;
+  return zoom(beside) > zoom(over) + 0.1 ? beside : over;
+}
+
+/**
  * Frame `bounds` under a preset. Computes the final camera with instantaneous
  * jumps (no frame is rendered in between), restores the start camera and then
  * animates to the result. Returns the camera used. `points` may carry a third
@@ -175,6 +190,7 @@ function cornersInside(map, corners, padding) {
  */
 export function fitPitched(map, bounds, {preset = 'city', padding = {top: 24, bottom: 24, left: 24, right: 24}, maxZoom = 16, animate = true, duration = 650, minZoom = 10, points = null, shift = null, apply = true} = {}) {
   const p = CAMERA[preset] || CAMERA.plan;
+  if (!p.pitch) padding = roomier(map, bounds, padding);
   const start = {center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), padding: map.getPadding()};
   setFov(map, p.fov);
   // A pitched camera sees much more ground above the centre than below it, so the

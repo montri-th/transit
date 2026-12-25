@@ -566,8 +566,12 @@ td small { display: block; color: var(--text-metadata); font-size: 12px; margin-
 }
 .map-panel.is-tight .map-legend, .map-panel.is-tight .map-status { display: none; }
 /* At detail zoom the choropleth is off, so its legend steps step aside; pins and buildings remain explained. */
-.map-panel.is-detail-zoom #legend-areas { display: none; }
-@media (max-width: 760px) and (orientation: portrait) { .map-panel.is-detail-zoom .map-legend { display: none; } }
+.map-panel.is-detail-zoom:not(.is-by-subarea) #legend-areas { display: none; }
+@media (max-width: 760px) and (orientation: portrait) { .map-panel.is-detail-zoom:not(.is-by-subarea) .map-legend { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0s !important; transition-duration: 0s !important; }
 }
+
+/* ---------- แขวง/ตำบล (js/sublevel.js, js/station-area.js; the parts themselves: subareas.css) ---------- */
+.legend-step .legend-nodata { background: repeating-linear-gradient(135deg, var(--border-emphasis) 0 1.5px, var(--data-no-data) 1.5px 5px); border-color: var(--border-emphasis); }
+.station-area small, .station-area .station-seq, .station-area .station-row .station-text span, .station-area .metrics.compact span { font-size: .75rem; }

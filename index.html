@@ -25,55 +25,83 @@
     .launch-card :focus-visible{outline:3px solid var(--interaction-focus-ring,#1D4497);outline-offset:3px}
     @media(max-width:420px){#launch-status{padding:16px}.launch-card{padding:20px}.launch-card h2{font-size:21px}}
   </style>
-  <script src="js/shell/launch.js?v=20261225-r7" data-public="https://montri-th.github.io/transit/" data-name="Transit" data-theme-key="citymeter-transit-theme" data-reading="สาย สถานี อาคาร" data-boundary="จังหวัด"></script>
-  <link rel="icon" href="assets/icons/icon-portfolio-32.png?v=20261225-r7" sizes="32x32">
-  <link rel="icon" href="assets/icons/icon-portfolio-16.png?v=20261225-r7" sizes="16x16">
-  <link rel="icon" href="assets/icons/icon-portfolio-48.png?v=20261225-r7" sizes="48x48">
-  <link rel="apple-touch-icon" href="assets/icons/icon-portfolio-180.png?v=20261225-r7">
+  <script src="js/shell/launch.js?v=20261225-r8" data-public="https://montri-th.github.io/transit/" data-name="Transit" data-theme-key="citymeter-transit-theme" data-reading="สาย สถานี อาคาร" data-boundary="จังหวัด"></script>
+  <link rel="icon" href="assets/icons/icon-portfolio-32.png?v=20261225-r8" sizes="32x32">
+  <link rel="icon" href="assets/icons/icon-portfolio-16.png?v=20261225-r8" sizes="16x16">
+  <link rel="icon" href="assets/icons/icon-portfolio-48.png?v=20261225-r8" sizes="48x48">
+  <link rel="apple-touch-icon" href="assets/icons/icon-portfolio-180.png?v=20261225-r8">
   <link rel="manifest" href="site.webmanifest">
-  <link rel="stylesheet" href="assets/lds/build-kit/fonts.css?v=20261225-r7">
-  <link rel="stylesheet" href="assets/theme.css?v=20261225-r7">
-  <link rel="stylesheet" href="styles.css?v=20261225-r7">
-  <link rel="stylesheet" href="navigation.css?v=20261225-r7">
-  <link rel="stylesheet" href="subareas.css?v=20261225-r7">
+  <link rel="stylesheet" href="assets/lds/build-kit/fonts.css?v=20261225-r8">
+  <link rel="stylesheet" href="assets/theme.css?v=20261225-r8">
+  <link rel="stylesheet" href="styles.css?v=20261225-r8">
+  <link rel="stylesheet" href="navigation.css?v=20261225-r8">
+  <link rel="stylesheet" href="subareas.css?v=20261225-r8">
+  <link rel="stylesheet" href="market.css?v=20261225-r8">
   <script type="importmap">
     {"imports": {
-      "./js/app.js": "./js/app.js?v=20261225-r7",
-      "./js/breadcrumb.js": "./js/breadcrumb.js?v=20261225-r7",
-      "./js/camera.js": "./js/camera.js?v=20261225-r7",
-      "./js/charts.js": "./js/charts.js?v=20261225-r7",
-      "./js/geometry.js": "./js/geometry.js?v=20261225-r7",
-      "./js/look.js": "./js/look.js?v=20261225-r7",
-      "./js/map-layers.js": "./js/map-layers.js?v=20261225-r7",
-      "./js/map-light.js": "./js/map-light.js?v=20261225-r7",
-      "./js/map-style.js": "./js/map-style.js?v=20261225-r7",
-      "./js/massing.js": "./js/massing.js?v=20261225-r7",
-      "./js/model.js": "./js/model.js?v=20261225-r7",
-      "./js/mvt.js": "./js/mvt.js?v=20261225-r7",
-      "./js/navigation.js": "./js/navigation.js?v=20261225-r7",
-      "./js/nearby.js": "./js/nearby.js?v=20261225-r7",
-      "./js/operator-logos.js": "./js/operator-logos.js?v=20261225-r7",
-      "./js/panel.js": "./js/panel.js?v=20261225-r7",
-      "./js/pins.js": "./js/pins.js?v=20261225-r7",
-      "./js/pipeline.js": "./js/pipeline.js?v=20261225-r7",
-      "./js/polyline.js": "./js/polyline.js?v=20261225-r7",
-      "./js/profile-model.js": "./js/profile-model.js?v=20261225-r7",
-      "./js/provinces-list.js": "./js/provinces-list.js?v=20261225-r7",
-      "./js/provinces.js": "./js/provinces.js?v=20261225-r7",
-      "./js/scales.js": "./js/scales.js?v=20261225-r7",
-      "./js/scene.js": "./js/scene.js?v=20261225-r7",
-      "./js/vendors.js": "./js/vendors.js?v=20261225-r7"
+      "./js/app.js": "./js/app.js?v=20261225-r8",
+      "./js/breadcrumb.js": "./js/breadcrumb.js?v=20261225-r8",
+      "./js/camera.js": "./js/camera.js?v=20261225-r8",
+      "./js/charts.js": "./js/charts.js?v=20261225-r8",
+      "./js/geometry.js": "./js/geometry.js?v=20261225-r8",
+      "./js/look.js": "./js/look.js?v=20261225-r8",
+      "./js/map-layers.js": "./js/map-layers.js?v=20261225-r8",
+      "./js/map-light.js": "./js/map-light.js?v=20261225-r8",
+      "./js/map-style.js": "./js/map-style.js?v=20261225-r8",
+      "./js/massing.js": "./js/massing.js?v=20261225-r8",
+      "./js/model.js": "./js/model.js?v=20261225-r8",
+      "./js/mvt.js": "./js/mvt.js?v=20261225-r8",
+      "./js/navigation.js": "./js/navigation.js?v=20261225-r8",
+      "./js/nearby.js": "./js/nearby.js?v=20261225-r8",
+      "./js/operator-logos.js": "./js/operator-logos.js?v=20261225-r8",
+      "./js/panel.js": "./js/panel.js?v=20261225-r8",
+      "./js/pins.js": "./js/pins.js?v=20261225-r8",
+      "./js/pipeline.js": "./js/pipeline.js?v=20261225-r8",
+      "./js/polyline.js": "./js/polyline.js?v=20261225-r8",
+      "./js/profile-model.js": "./js/profile-model.js?v=20261225-r8",
+      "./js/provinces-list.js": "./js/provinces-list.js?v=20261225-r8",
+      "./js/provinces.js": "./js/provinces.js?v=20261225-r8",
+      "./js/scales.js": "./js/scales.js?v=20261225-r8",
+      "./js/scene.js": "./js/scene.js?v=20261225-r8",
+      "./js/station-area.js": "./js/station-area.js?v=20261225-r8",
+      "./js/sublevel.js": "./js/sublevel.js?v=20261225-r8",
+      "./js/vendors.js": "./js/vendors.js?v=20261225-r8",
+      "./js/shell/area-path.js": "./js/shell/area-path.js?v=20261225-r8",
+      "./js/shell/breadcrumb.js": "./js/shell/breadcrumb.js?v=20261225-r8",
+      "./js/shell/building-join.js": "./js/shell/building-join.js?v=20261225-r8",
+      "./js/shell/building-units.js": "./js/shell/building-units.js?v=20261225-r8",
+      "./js/shell/camera.js": "./js/shell/camera.js?v=20261225-r8",
+      "./js/shell/datasets.js": "./js/shell/datasets.js?v=20261225-r8",
+      "./js/shell/fresh-line.js": "./js/shell/fresh-line.js?v=20261225-r8",
+      "./js/shell/freshness.js": "./js/shell/freshness.js?v=20261225-r8",
+      "./js/shell/geometry.js": "./js/shell/geometry.js?v=20261225-r8",
+      "./js/shell/header.js": "./js/shell/header.js?v=20261225-r8",
+      "./js/shell/i18n.js": "./js/shell/i18n.js?v=20261225-r8",
+      "./js/shell/map-style.js": "./js/shell/map-style.js?v=20261225-r8",
+      "./js/shell/maplibre-guard.js": "./js/shell/maplibre-guard.js?v=20261225-r8",
+      "./js/shell/market.js": "./js/shell/market.js?v=20261225-r8",
+      "./js/shell/mvt.js": "./js/shell/mvt.js?v=20261225-r8",
+      "./js/shell/navigation.js": "./js/shell/navigation.js?v=20261225-r8",
+      "./js/shell/scene.js": "./js/shell/scene.js?v=20261225-r8",
+      "./js/shell/subareas.js": "./js/shell/subareas.js?v=20261225-r8",
+      "./js/shell/terrain.js": "./js/shell/terrain.js?v=20261225-r8",
+      "./js/shell/title.js": "./js/shell/title.js?v=20261225-r8",
+      "./js/shell/trend.js": "./js/shell/trend.js?v=20261225-r8",
+      "./js/shell/url.js": "./js/shell/url.js?v=20261225-r8",
+      "./js/shell/vendors.js": "./js/shell/vendors.js?v=20261225-r8",
+      "./js/shell/venue-campus.js": "./js/shell/venue-campus.js?v=20261225-r8",
+      "./js/shell/venue-xray.js": "./js/shell/venue-xray.js?v=20261225-r8"
     }}
   </script>
-  <script type="module" src="js/app.js?v=20261225-r7"></script>
-  <script type="module" src="js/navigation.js?v=20261225-r7"></script>
+  <script type="module" src="js/app.js?v=20261225-r8"></script>
+  <script type="module" src="js/navigation.js?v=20261225-r8"></script>
 </head>
 <body>
 <a class="skip" href="#panel">ข้ามไปแผงข้อมูล</a>
 
 <header class="topbar">
   <a class="brand" href="https://landometer.com/v3/citymeter" aria-label="CityMETER production">
-    <img src="assets/icons/icon-portfolio-32.png?v=20261225-r7" alt="" width="24" height="24"><span>CityMETER</span>
+    <img src="assets/icons/icon-portfolio-32.png?v=20261225-r8" alt="" width="24" height="24"><span>CityMETER</span>
   </a>
   <span class="brand-divider" aria-hidden="true">/</span>
   <span class="product-name">Transit</span>
@@ -178,7 +206,7 @@
   <aside id="panel" class="panel" aria-labelledby="dataset-title">
     <button id="close-mobile-panel" type="button" class="mobile-close">กลับไปแผนที่</button>
     <div class="panel-top">
-      <nav id="crumbs" class="crumbs-nav" aria-label="เส้นทาง: ประเทศไทย › จังหวัด › สาย › สถานี"></nav>
+      <nav id="crumbs" class="crumbs-nav" aria-label="เส้นทาง: ประเทศไทย › จังหวัด › เขต/อำเภอ › แขวง/ตำบล หรือสาย › สถานี"></nav>
       <div class="dataset-heading">
         <p class="eyebrow">CITYMETER · LIVING</p>
         <h1 id="dataset-title" tabindex="-1">Transit</h1>
@@ -214,7 +242,7 @@
   <p id="usage-help-intro" class="help-intro">หน้าแรกคือเมือง 3 มิติที่โฟกัสจุดเปลี่ยนสายสำคัญ — เลือกสาย แล้วเจาะลงถึงสถานีและอาคารของสถานี</p>
   <ol class="help-steps">
     <li><strong>ข้อค้นพบแรก</strong><p>แผงขวาบอกภาพรวมของระบบรางตามตัวกรอง แผนที่โฟกัสจุดเปลี่ยนสายที่เชื่อมหลายสายที่สุดให้แล้ว · “ดูทั้งหมด” เปิดทุกสายเท่ากัน</p></li>
-    <li><strong>เส้นทาง</strong><p>ประเทศไทย › จังหวัด › สาย › สถานี — กดระดับใดก็ได้เพื่อย้อนกลับ</p></li>
+    <li><strong>เส้นทาง</strong><p>ประเทศไทย › จังหวัด › เขต/อำเภอ › แขวง/ตำบล หรือสาย › สถานี — กดระดับใดก็ได้เพื่อย้อนกลับ</p></li>
     <li><strong>แนวเส้นทาง</strong><p>ริบบอนคือแนวสายรางตาม GTFS ของ สนข. สีตามชื่อสาย ยกสูงตามระดับทางจาก OpenStreetMap: ยกระดับ ระดับพื้น ใต้ดิน · สายที่กำลังก่อสร้างเป็นเส้นประ · แถว “ขนส่งอื่น” ใต้แถบเครื่องมือมีปุ่มสายรถเมล์ ป้ายรถเมล์ วินมอเตอร์ไซค์ เรือ บขส./สถานีขนส่ง รถไฟทางไกล และท่าอากาศยาน กดเพื่อเปิดหรือปิด เห็นได้ทุกระดับซูม กดคำว่า “ขนส่งอื่น” เพื่อดูจำนวนและที่มา (เส้นรถเมล์ยิ่งหนา ยิ่งมีหลายเส้นทางผ่าน) · แผงสถานีบอกขนส่งอื่นในรัศมี 500 ม.</p></li>
     <li><strong>สถานีและอาคาร</strong><p>แผ่นขาวคือสถานี แถบสีบนแผ่นคือสายที่มาบรรจบ · จุดเปลี่ยนสายแสดงเป็นหมุดเดียว แต่นับแยกตามสาย · สถานีที่จับคู่กับอาคารใน OpenStreetMap ได้จะแสดงตัวอาคาร · “มุมสถาปนิก” คือมุมมองระดับสถานี</p></li>
     <li><strong>วัตถุซ้อนกัน</strong><p>ชี้เมาส์บนแผนที่ จุดด้านล่างบอกว่ามีวัตถุซ้อนกันกี่ชิ้น กดซ้ำที่เดิมเพื่อสลับไปชิ้นถัดไป (เช่น สถานียกระดับที่อยู่เหนือสถานีใต้ดิน)</p></li>
