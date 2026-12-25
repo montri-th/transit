@@ -151,15 +151,17 @@ export function buildMapStyle(theme = 'light', {palette = basemapPalette(theme),
       {id: 'park', type: 'fill', source: SOURCE_ID, 'source-layer': 'park', filter: poly, paint: {'fill-color': p.park}},
       {id: 'aeroway-area', type: 'fill', source: SOURCE_ID, 'source-layer': 'aeroway', minzoom: 10, filter: poly, paint: {'fill-color': p.aeroway}},
       {id: 'water', type: 'fill', source: SOURCE_ID, 'source-layer': 'water', filter: ['all', poly, ['!=', ['get', 'brunnel'], 'tunnel']], paint: {'fill-color': p.water}},
-      // Data fills (neighborhood choropleth) are inserted before this first line layer, so
-      // they sit above the ground but beneath water lines, building footprints and roads.
+      // The flat building footprints (0.9.0: beneath the data colours, no longer above them: on the dark theme dark
+      // footprints cut a light data colour into specks; in 3D the massing says where the buildings stand).
+      {id: 'building', type: 'fill', source: SOURCE_ID, 'source-layer': 'building', minzoom: 13, paint: {'fill-color': p.building, 'fill-outline-color': p.buildingLine, 'fill-antialias': true}},
+      // Data fills (neighborhood choropleth, districts, subdistricts) are inserted before this first line layer, so
+      // they sit above the ground and the footprints but beneath water lines and roads.
       {id: FIRST_LINE_LAYER, type: 'line', source: SOURCE_ID, 'source-layer': 'waterway', filter: ['all', line, ['!=', ['get', 'brunnel'], 'tunnel']],
         layout: {'line-cap': 'round'}, paint: {'line-color': p.waterLine, 'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 10, ['match', ['get', 'class'], 'river', 1.2, 0.6], 18, ['match', ['get', 'class'], 'river', 7, 3]]}},
       // The shore (0.3.4): the outline of the water, above the district fill, so the coast reads where a fill meets
       // the sea. Ocean and lake polygons are clipped at tile edges inside the tile buffer, so no seam is drawn.
       {id: 'water-shore', type: 'line', source: SOURCE_ID, 'source-layer': 'water', filter: ['all', poly, ['!=', ['get', 'brunnel'], 'tunnel']],
         paint: {'line-color': p.shore, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.4, 10, 0.8, 16, 1.2]}},
-      {id: 'building', type: 'fill', source: SOURCE_ID, 'source-layer': 'building', minzoom: 13, paint: {'fill-color': p.building, 'fill-outline-color': p.buildingLine, 'fill-antialias': true}},
       {id: 'aeroway-runway', type: 'line', source: SOURCE_ID, 'source-layer': 'aeroway', minzoom: 11, filter: ['all', line, cls('runway', 'taxiway')], paint: {'line-color': p.road, 'line-width': zoomWidth(1.4, [[11, 1], [18, 20]])}},
       {id: 'pier', type: 'fill', source: SOURCE_ID, 'source-layer': 'transportation', filter: ['all', poly, cls('pier')], paint: {'fill-color': p.road}},
       ...roadLayers(p),

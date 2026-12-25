@@ -141,11 +141,12 @@ export function buildMapStyle(theme = 'light', {palette = basemapPalette(theme),
       {id: 'park', type: 'fill', source: SOURCE_ID, 'source-layer': 'park', filter: poly, paint: {'fill-color': p.park}},
       {id: 'aeroway-area', type: 'fill', source: SOURCE_ID, 'source-layer': 'aeroway', minzoom: 10, filter: poly, paint: {'fill-color': p.aeroway}},
       {id: 'water', type: 'fill', source: SOURCE_ID, 'source-layer': 'water', filter: ['all', poly, ['!=', ['get', 'brunnel'], 'tunnel']], paint: {'fill-color': p.water}},
+      // The flat building footprints: beneath the data colours, which the dark footprints of the dark theme cut into specks.
+      {id: 'building', type: 'fill', source: SOURCE_ID, 'source-layer': 'building', minzoom: 13, paint: {'fill-color': p.building, 'fill-outline-color': p.buildingLine, 'fill-antialias': true}},
       // Data fills (neighborhood choropleth) are inserted before this first line layer, so
-      // they sit above the ground but beneath water lines, building footprints and roads.
+      // they sit above the ground and the footprints but beneath water lines and roads.
       {id: FIRST_LINE_LAYER, type: 'line', source: SOURCE_ID, 'source-layer': 'waterway', filter: ['all', line, ['!=', ['get', 'brunnel'], 'tunnel']],
         layout: {'line-cap': 'round'}, paint: {'line-color': p.waterLine, 'line-width': ['interpolate', ['exponential', 1.3], ['zoom'], 10, ['match', ['get', 'class'], 'river', 1.2, 0.6], 18, ['match', ['get', 'class'], 'river', 7, 3]]}},
-      {id: 'building', type: 'fill', source: SOURCE_ID, 'source-layer': 'building', minzoom: 13, paint: {'fill-color': p.building, 'fill-outline-color': p.buildingLine, 'fill-antialias': true}},
       {id: 'aeroway-runway', type: 'line', source: SOURCE_ID, 'source-layer': 'aeroway', minzoom: 11, filter: ['all', line, cls('runway', 'taxiway')], paint: {'line-color': p.road, 'line-width': zoomWidth(1.4, [[11, 1], [18, 20]])}},
       {id: 'pier', type: 'fill', source: SOURCE_ID, 'source-layer': 'transportation', filter: ['all', poly, cls('pier')], paint: {'fill-color': p.road}},
       ...roadLayers(p),

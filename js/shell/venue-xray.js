@@ -66,6 +66,12 @@ function rings(feature) {
   return [];
 }
 
+/** A wall turns here by more than 45°: a corner with an edge of its own. The facets of a rounded corner turn less; each with a line of its own they read as stripes. */
+function isCorner(before, at, after) {
+  const ax = at[0] - before[0], ay = at[1] - before[1], bx = after[0] - at[0], by = after[1] - at[1];
+  return ax * bx + ay * by < Math.SQRT1_2 * Math.hypot(ax, ay) * Math.hypot(bx, by);
+}
+
 /**
  * Build the venue solid: walls, roof (earcut, holes supported) and edge lines
  * from polygon features with display_base_m / display_height_m. `toMercator`
@@ -110,7 +116,7 @@ export function buildSolid(features, toMercator, {light = [-0.55, -0.83]} = {}) 
         push(a[0], a[1], zb, s); push(b[0], b[1], zt, s); push(a[0], a[1], zt, s);
         line([a[0], a[1], zt], [b[0], b[1], zt]);
         line([a[0], a[1], zb], [b[0], b[1], zb]);
-        line([a[0], a[1], zb], [a[0], a[1], zt]);
+        if (isCorner(pts.at(i - 1), a, b)) line([a[0], a[1], zb], [a[0], a[1], zt]);
         world.push([a[0], a[1], zb], [a[0], a[1], zt]);
       }
     }

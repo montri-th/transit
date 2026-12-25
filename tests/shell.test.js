@@ -1550,12 +1550,19 @@ test('place: inside a CityMETER unit OpenStreetMap goes first, and the nearest o
   const files = {'venue-sites.json': {sites: {}}, 'building-units/index.json': {provinces: [{province: 'SPK', cm: 1}]},
     'building-units/SPK.json': {province: 'SPK', units: [{id: 'u', code: 'u', name: 'u', source: 'cm', bbox: box, tileType: 'MUNICIPALITY', tileUnits: [{id: 't', bbox: box}], outline: [[ring]]}]}};
   const model = (list, tile) => ({extent: 4096, features: list.map(([at, r, h]) => ({type: 3, properties: {height_m: h}, rings: () => [basemapBuilding(...at, r).geometry.coordinates[0].slice().reverse().map(([x, y]) => lonLatToTileUnits(x, y, tile))]}))});
-  const run = (osm, cm, at) => tie(placeMap(osm, [keyOf(100.68, 13.64)]), [place(at, {province: 'SPK'})], {files, loadTile: async q => model(cm, q.tile)});
+  const run = (osm, cm, at, more = {}) => tie(placeMap(osm, [keyOf(100.68, 13.64)]), [place(at, {province: 'SPK'})], {files, loadTile: async q => model(cm, q.tile), ...more});
   const only = await run([], [[off(0, 0), 10, 9]], off(18, 0)), s = only.places.stateOf('p');
   assert.deepEqual([s.how, s.source, s.heightM, s.heightKnown, s.heightFrom], ['nearest', 'citymeter', 9, true, 'citymeter']); assert.ok(Math.abs(s.distanceM - 8) < 0.5);
   // OpenStreetMap draws the same building 3 m further west, without a height: its footprint, with the model's height.
   const both = await run([basemapBuilding(...off(-3, 0), 10, 5)], [[off(0, 0), 10, 9]], off(18, 0)), b = both.places.stateOf('p');
   assert.deepEqual([b.how, b.source, b.heightM, b.heightFrom], ['nearest', 'osm', 9, 'citymeter']); assert.ok(Math.abs(b.distanceM - 11) < 0.5, String(b.distanceM));
+  // (0.9.0) a modelled height this kind of place cannot have is not believed: drawn at the map's default, never said; a height the map states stays
+  for (const [osm, cm] of [[[], [[off(0, 0), 10, 74]]], [[basemapBuilding(...off(-3, 0), 10, 5)], [[off(0, 0), 10, 74]]]]) {
+    const low = await run(osm, cm, off(18, 0), {modelMaxM: 20}), t = low.places.stateOf('p'), f = low.drawn().find(x => x.properties.geometry_role === 'place_building');
+    assert.deepEqual([t.heightKnown, t.heightFrom, f.properties.height_status, Math.round(f.properties.display_height_m)], [false, 'default', 'map_default_height', 5]);
+    assert.equal((await run(osm, cm, off(18, 0))).places.stateOf('p').heightM, 74, 'without the limit the model speaks');
+  }
+  assert.equal((await run([basemapBuilding(...off(-3, 0), 10, 60)], [[off(0, 0), 10, 74]], off(18, 0), {modelMaxM: 20})).places.stateOf('p').heightM, 60);
   const failed = await tie(placeMap([], [keyOf(100.68, 13.64)]), [place(off(0, 0), {province: 'SPK'})], {files, loadTile: async () => { throw new Error('503'); }});
   assert.equal(failed.places.stateOf('p'), undefined, 'a tile that failed is not “no building”');
 });
@@ -1758,4 +1765,116 @@ test('shell: every GeoJSON source of the shell sets its maxzoom (MapLibre 5.6.2 
     if (/maxzoom: GEOJSON_MAXZOOM/.test(src)) assert.match(src, /const GEOJSON_MAXZOOM = 24;/, `${name}: the constant is 24, the most geojson-vt allows`);
   }
   assert.ok(n >= 4, `found ${n} GeoJSON sources in the shell`);
+});
+
+/* ---------- the look of a family, a source and its round, the market reading (citymeter-shell 0.9.0) ---------- */
+test('scene.js: six families read one table; a colour that carries data is opaque in every family and state; an unknown family is an error', async () => {
+  const {sceneFor, FAMILIES, expectations} = await import('../js/shell/scene.js');
+  assert.deepEqual(Object.keys(FAMILIES), ['shop', 'place', 'home', 'ground', 'area', 'line']);
+  for (const f of Object.keys(FAMILIES)) {
+    const look = sceneFor(f);
+    assert.equal(look.place.opacity, 1); assert.equal(look.data.opacity, 1);
+    assert.deepEqual(look.grey('rest'), {city: 0.22, focus: 1, between: 0.18}); assert.deepEqual(look.grey('open'), {city: 0.16, focus: 0.62, between: 0.14});
+    assert.ok(Object.isFrozen(look) && Object.isFrozen(look.open));
+    assert.ok(look.cornerM(16) >= 3 && look.cornerM(16) <= 12 && look.offsetM(6) >= 1);
+  }
+  assert.equal(sceneFor('ground').place.modelMaxM, 0); assert.equal(sceneFor('shop').place.modelMaxM, undefined); assert.equal(sceneFor('shop').cameraOnOpen(), 'eye'); assert.equal(sceneFor('ground').cameraOnOpen(), 'model'); assert.equal(sceneFor('place').cameraOnOpen('point', 400), 'model');
+  assert.deepEqual(sceneFor('shop').frameOnOpen('lone'), {frame: 'building', maxZoom: 19, side: 0.2}); assert.deepEqual(sceneFor('shop').frameOnOpen(), {frame: 'point', zoom: 16});
+  assert.throws(() => sceneFor('park'), /unknown family/);
+  assert.equal(expectations().place.open.place, 1);
+});
+
+test('scene.js: an in-focus footprint grows, keeps its hole and holds the original outline', async () => {
+  const {sceneFor} = await import('../js/shell/scene.js');
+  const ring = [[100.5, 13.75], [100.5004, 13.75], [100.5004, 13.7503], [100.5, 13.7503], [100.5, 13.75]], hole = [[100.5001, 13.7501], [100.5001, 13.7502], [100.5003, 13.7502], [100.5003, 13.7501], [100.5001, 13.7501]];
+  const out = sceneFor('place').shape({type: 'Polygon', coordinates: [ring, hole]}, 17).coordinates, xs = out[0].map(p => p[0]), ys = out[0].map(p => p[1]);
+  assert.equal(out.length, 2); assert.ok(out[0].length > ring.length);
+  assert.ok(Math.min(...xs) < 100.5 && Math.max(...xs) > 100.5004 && Math.min(...ys) < 13.75 && Math.max(...ys) > 13.7503);
+});
+
+/** Pages with a 3D scene that has not been moved to a family yet; a name leaves this list when its page reads js/look.js. */
+const LOOK_LATER = ['citymeter-landexpropriation'];
+/** Scene numbers a page must read from its family instead of typing them. */
+const TYPED = [['the opacity of a 3D layer', /'fill-extrusion-opacity':\s*[0-9.]+/], ['the opacities of the grey buildings', /\bSCENE\s*=\s*Object\.freeze\(\{\s*default:\s*\{city:\s*[0-9.]/],
+  ['the fade distance', /\bFADE_(?:NEAR|FAR)_M\s*=\s*\d/], ['the number of tiles', /\bMAX_TILES\s*=\s*\d/], ['the lift', /\bHEIGHT_LIFT_M\s*=\s*[0-9.]/], ['the corner', /4 \* metresPerPixel/]];
+test('the 3D scene of this page has the look of its family: js/look.js names it, and no page file types a scene number', async () => {
+  const root = new URL('../', import.meta.url), {name} = JSON.parse(readFileSync(new URL('package.json', root), 'utf8')), {CAMERA} = await import('../js/shell/camera.js');
+  for (const sub of ['', 'industrialestate/']) {
+    const dir = new URL(`${sub}js/`, root); let files; try { files = readdirSync(dir).filter(f => f.endsWith('.js')).map(f => [f, readFileSync(new URL(f, dir), 'utf8')]); } catch { continue; }
+    if (LOOK_LATER.includes(name) || !files.some(([f]) => f === 'massing.js')) continue;                 // no buildings on this page
+    assert.match(files.find(([f]) => f === 'look.js')?.[1] || '', /sceneFor\('(shop|place|home|ground|area|line)'\)/, `${sub}js/look.js names the family`);
+    for (const [f, src] of files) for (const [what, typed] of TYPED) assert.doesNotMatch(src, typed, `${sub}js/${f} types ${what}`);
+    const own = files.find(([f]) => f === 'camera.js')?.[1] || '';                   // a page's own camera file keeps the shared presets
+    for (const k of ['model', 'eye']) { const m = own.match(new RegExp(`\\b${k}: \\{pitch: ([0-9.]+), bearing: ([0-9.]+), fov: ([0-9.]+)`)); if (m) assert.deepEqual(m.slice(1).map(Number), [CAMERA[k].pitch, CAMERA[k].bearing, CAMERA[k].fov], `${sub}js/camera.js ${k}`); }
+  }
+});
+
+test('scene.js: solid neighbours round what is open, and one corner for the lit building and the buildings round it', async () => {
+  const {sceneFor} = await import('../js/shell/scene.js'), look = sceneFor('shop'), km = p => [(p[0] - 100.5) * 111320 * Math.cos((13.75 * Math.PI) / 180), (p[1] - 13.75) * 110574];
+  const ring = look.around([[100.5, 13.75], [undefined, undefined], [NaN, 13]]), d = ring.map(km).map(([x, y]) => Math.hypot(x, y));
+  assert.deepEqual(ring[0], ring.at(-1)); assert.ok(d.every(v => Math.abs(v - look.open.aroundM) < 2), 'one point: a circle of the family’s reach');
+  const wide = look.around([[100.5, 13.75], [100.503, 13.752]], 100); assert.ok(Math.min(...wide.map(p => p[0])) < 100.5 && Math.max(...wide.map(p => p[0])) > 100.503, 'several points: their box, grown');
+  assert.equal(look.around([]), null); assert.equal(look.around([[undefined, undefined]]), null); assert.equal(sceneFor('area').around([[100.5, 13.75]]), null, 'an area is its own outline');
+  assert.deepEqual([[74, 25], [9, 64], [74, 200], [74, 450], [74, 900], [30, 0]].map(([h, a]) => Math.round(look.modelHeight(h, a) * 10) / 10), [12.5, 9, 19, 30, 74, 30], 'a modelled height: a shophouse is never a tower, a large building keeps its own');
+  let zoom = 16.4; const map = {getZoom: () => zoom}, {shaped, step} = look.shaper(map), house = basemapBuilding(100.68, 13.64, 20), first = shaped(house);
+  assert.deepEqual(first.geometry, look.shape(house.geometry, 16, house.geometry.coordinates[0][0][1])); assert.equal(first.properties, house.properties);
+  assert.equal(shaped(house).geometry, first.geometry, 'kept for the zoom step'); zoom = 17.2; assert.notEqual(shaped(house).geometry, first.geometry); assert.equal(step(), 17);
+  assert.ok(house.geometry.coordinates[0].length === 5 && first.geometry.coordinates[0].length > 5, 'the published footprint is untouched');
+});
+
+test('map-style.js: the flat building footprints lie beneath every data colour, and the first line layer stays the anchor of the data fills', async () => {
+  const {buildMapStyle, DATA_FILL_BEFORE} = await import('../js/shell/map-style.js');
+  for (const theme of ['light', 'dark']) { const ids = buildMapStyle(theme).layers.map(l => l.id); assert.equal(ids.indexOf('building') + 1, ids.indexOf(DATA_FILL_BEFORE)); assert.ok(ids.indexOf('building') > ids.indexOf('water')); }
+});
+
+test('installPlaceBuildings takes the look of the family: opacity, shape and lift come from scene.js, and without one nothing changes', () => {
+  const src = readFileSync(new URL('venue-campus.js', SHELL), 'utf8');
+  assert.match(src, /'fill-extrusion-opacity': scene \? scene\.place\.opacity : 1/);
+  assert.match(src, /coordinates: drawnShape\(part\) \|\| \[growRingM\(part\.outer, DRAW_OFFSET_M\)/);
+});
+
+test('place: a line on the ground only round a building that is the nearest one, once a page has the look of its family', async () => {
+  const {sceneFor} = await import('../js/shell/scene.js'), house = basemapBuilding(100.68, 13.64), far = basemapBuilding(...off(60, 0));
+  const lines = ({drawn}) => drawn().filter(f => f.geometry.type.includes('Line')).map(f => f.properties.how), points = [[100.68, 13.64], off(60, 0)];
+  const map = () => placeMap([house, far], [keyOf(100.68, 13.64)]);
+  assert.deepEqual(lines(await tie(map(), [place(off(0, 0), {points})])), ['listed', 'listed']);
+  assert.deepEqual(lines(await tie(map(), [place(off(0, 0), {points})], {scene: sceneFor('ground')})), []);
+  assert.deepEqual(lines(await tie(map(), [place(off(17, 0))], {scene: sceneFor('ground')})), ['nearest']);
+});
+
+test('venue-xray.js: a lit building has an edge at each corner and none at the facets of a rounded one, so a rounded corner shows no stripes', async t => {
+  try { readFileSync(new URL('../js/vendor/earcut.js', import.meta.url)); } catch { return t.skip('no lit building on this page'); }
+  const {buildSolid} = await import('../js/shell/venue-xray.js'), {sceneFor} = await import('../js/shell/scene.js');
+  const merc = ([x, y], z) => ({x: x / 360, y: -y / 360, z: z / 4e7}), house = {...basemapBuilding(100.68, 13.64, 20)}, solid = f => buildSolid([{...f, properties: {display_base_m: 0, display_height_m: 20}}], merc);
+  const square = solid(house), round = solid({...house, geometry: sceneFor('place').shape(house.geometry, 17, 13.64)}), sides = n => n / 2;      // two points a line: a top and a bottom edge a side, and one edge a corner
+  assert.equal(sides(square.lineCount), 4 * 3); const ring = sceneFor('place').shape(house.geometry, 17, 13.64).coordinates[0].length - 1;
+  assert.ok(ring > 8); assert.equal(sides(round.lineCount), ring * 2, 'only the outline of the roof and of the ground');
+});
+
+test('freshness.js: a source is late by its own cycle, twice late leaves conclusions, no round is never late, and nothing is guessed', async () => {
+  const {createFreshness, stateOf, wordsOf, periodEnd, validFreshness, LATE_AFTER, loadFreshness} = await import('../js/shell/freshness.js');
+  const day = s => new Date(`${s}T09:00:00`), src = (cycle, newest, more) => ({id: cycle, th: 'แหล่ง', en: 'Source', cycle, newest, readOn: '2026-12-20', ...more});
+  assert.equal(periodEnd('2026-11') - periodEnd('2026-10'), 30); assert.equal(periodEnd('2026'), periodEnd('2026-12-31')); assert.equal(periodEnd('2026-13'), null); assert.equal(periodEnd(null), null);
+  assert.equal(stateOf(src('monthly', '2026-11'), day('2026-12-25')).state, 'fresh');
+  assert.equal(stateOf(src('monthly', '2026-09'), day('2026-12-25')).state, 'late');
+  assert.equal(stateOf(src('monthly', '2026-06'), day('2026-12-25')).state, 'late2');
+  assert.equal(stateOf(src('monthly', '2026-06', {lateAfterDays: 400}), day('2026-12-25')).state, 'fresh');
+  assert.equal(stateOf(src('event', '2020'), day('2026-12-25')).state, 'unknown'); assert.equal(stateOf(src('monthly', null), day('2026-12-25')).state, 'unknown');
+  assert.deepEqual(['2020', null].map(n => { const s = stateOf(src('round', n), day('2026-12-25')); return [s.basis, s.state]; }), [['newest', 'late2'], ['readOn', 'fresh']]);
+  assert.equal(wordsOf(src('monthly', '2026-11'), day('2026-12-25'), {lang: 'th'}), '');
+  assert.equal(wordsOf(src('monthly', '2026-09'), day('2026-12-25'), {lang: 'th'}), 'รอข้อมูลรอบใหม่ · ล่าสุด ก.ย. 2569');
+  assert.equal(wordsOf(src('monthly', '2026-09'), day('2026-12-25'), {lang: 'en'}), 'waiting for the next round · latest Sep 2026');
+  const doc = {schema: 'citymeter-freshness/1', demo: 'x', builtOn: '2026-12-25', sources: [src('monthly', '2026-06', {id: 'a', uses: ['count']}), src('yearly', '2025', {id: 'b', uses: ['trend']})]}, fresh = createFreshness(doc);
+  assert.equal(fresh.usable('a', day('2026-12-25')), false); assert.equal(fresh.usable('b', day('2026-12-25')), true); assert.equal(fresh.usable('zz'), true);
+  assert.match(fresh.html({lang: 'th', today: day('2026-12-25')}), /data-state="late2"/); assert.equal(fresh.html({lang: 'th', today: day('2026-12-25'), uses: ['trend']}), '');
+  assert.equal(validFreshness({...doc, sources: [src('weekly', '2026')]}), false); assert.equal(LATE_AFTER.unknown, null);
+  assert.equal(await loadFreshness(async () => { throw new Error('404'); }), null);
+});
+
+test('market.js, its stylesheet and its icons travel together: the module reads the packs of Administrative Area and types no colour of its own', async () => {
+  const {createMarket} = await import('../js/shell/market.js');
+  const market = createMarket({fetchJSON: async () => { throw new Error('no network in tests'); }, dataset: 'pharmacy'});
+  for (const k of ['mount', 'ensure', 'sectionHTML', 'placeHTML', 'headline']) assert.equal(typeof market[k], 'function', k);
+  const css = readFileSync(new URL('../market.css', import.meta.url), 'utf8');
+  assert.match(css, /market-icons\.woff2/); assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /font-size:\s*(?:[0-9]|1[01])px/, 'no text under 12 px');
 });
