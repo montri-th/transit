@@ -31,8 +31,8 @@
  * Office, Factory; 0.5.3: Pharmacy, Restaurants; 0.5.4: Industrial Estate; 0.6.1: University; 0.6.2: Commercial
  * District; 0.6.3: Housing Estate; 0.6.4: Shopping Center; 0.6.6: Tourism; 0.6.7: Administrative Area; 0.6.8: Road;
  * 0.6.9: Optical Shops; 0.6.10: Tourist Destination, renamed from Tourism; 0.6.11: Company; 0.7.5: Population; 0.7.6: Land
- * Expropriation; 0.7.7: the fifteen demos that joined that day; 0.7.8: the seven that joined that day; 0.8.1: Resident): from
- * an English page its link carries lang=en.
+ * Expropriation; 0.7.7: the fifteen demos that joined that day; 0.7.8: the seven that joined that day; 0.8.1: Resident; 0.8.2: Road
+ * Accessibility): from an English page its link carries lang=en.
  * Population (montri-th/population: registered people by month, age and sex for Thailand, provinces, districts and
  * subdistricts; its registry row research.TH.population-registry-office has no dataset_group yet, read 2026-12-12) joins in
  * 0.7.5, 2026-12-18, in Living as the time-series plan proposes for it (TS-72), with the owner's approval of the release.
@@ -60,6 +60,9 @@
  * (research.TH.temple; montri-th/temple); every one is on the shell (`at`) with English pages.
  * Resident (montri-th/resident: the registered people of every subdistrict placed in the buildings that should be homes;
  * no row in the dataset registry yet) joins in 0.8.1, 2026-12-25, in Living beside Population, at the owner's request.
+ * Road Accessibility (registry research.TH.roadaccessibility, group Living with review status needs_review, read 2026-12-25;
+ * montri-th/roadaccessibility: which kinds of road pass a place, how many ways out it has and how much of a circle around it
+ * can drive in) joins in 0.8.2, 2026-12-25, in Living beside Road, at the owner's request.
  * Names are the English names the demos show in their header (live 2026-11-08), except Shopping Center, whose header
  * reads ศูนย์การค้า (“Shopping centers” in English since its 0.7.0). Change this list only when the registry or a demo changes, in every
  * repository at once.
@@ -115,6 +118,7 @@ export const DEMOS = Object.freeze([
   {path: 'population', name: 'Population', group: 'Living', at: true, en: true},
   {path: 'resident', name: 'Resident', group: 'Living', at: true, en: true},
   {path: 'road', name: 'Road', group: 'Living', at: true, en: true},
+  {path: 'roadaccessibility', name: 'Road Accessibility', group: 'Living', at: true, en: true},
   {path: 'school', name: 'School', group: 'Living', at: true, en: true},
   {path: 'temple', name: 'Temple', group: 'Living', at: true, en: true},
   {path: 'transit', name: 'Transit', group: 'Living', at: true},
