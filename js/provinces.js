@@ -63,7 +63,7 @@ export function buildProvinceModel(rows, geojson, {datasetCodes = null} = {}) {
 export function installProvinceLayers(map, geojson, {onSelect} = {}) {
   const beforeId = firstLineLayerId(map);
   map.addSource(SOURCE, {type: 'geojson', data: {type: 'FeatureCollection', features: []}, promoteId: 'code',
-    attribution: 'ขอบเขตจังหวัด: <a href="https://github.com/chingchai/OpenGISData-Thailand" target="_blank" rel="noopener">OpenGISData-Thailand</a> (CC BY 4.0)'});
+    attribution: 'ขอบเขตจังหวัด: OpenGISData-Thailand (CC BY 4.0)'});
   const outlineColor = () => ['case', ['==', ['get', 'quiet'], 1], cssVar('--border-default', '#C9D0CB'), cssVar('--border-emphasis', '#7D877F')];
   map.addLayer({
     id: PROVINCE_LAYERS.fill, type: 'fill', source: SOURCE, maxzoom: PROVINCE_FILL_MAX_ZOOM,

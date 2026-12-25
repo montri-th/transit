@@ -22,7 +22,7 @@ const DECIMAL = new Intl.NumberFormat('th-TH', {maximumFractionDigits: 1});
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 export const num = n => NUMBER.format(n);
 export const dec = n => DECIMAL.format(n);
-const safeURL = value => { try { const u = new URL(value); return u.protocol === 'https:' ? u.href : ''; } catch { return ''; } };
+const safeURL = value => { try { const u = new URL(value); return u.protocol === 'https:' && !/(^|\.)github(usercontent)?\.com$/.test(u.hostname) ? u.href : ''; } catch { return ''; } };
 
 export function link(url, label, cls = 'source-link') {
   const u = safeURL(url);
