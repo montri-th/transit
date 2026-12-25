@@ -622,7 +622,7 @@ export function pinFeatures(venueId, match) {
         // The point (0 = the pin, k = the k-th site point) whose building this part belongs to: the panel counts these.
         site_point: Number.isInteger(part.point) ? part.point : 0,
         ...(part.podium ? {podium: true} : {}),
-        height_status: kind.heightStatus, height_m: height, base_m: base,
+        height_status: part.heightFrom === 'default' ? 'map_default_height' : part.heightFrom === 'limited' ? 'model_height_limited' : kind.heightStatus, height_m: height, base_m: base,
         display_height_m: top + DRAW_LIFT_M, display_base_m: base,
         source: kind.source,
       },
@@ -1083,7 +1083,7 @@ export function dashedRing(ring, on = DASH_M, off = GAP_M) {
 
 /** The roof over a set of parts: {heightM, heightKnown, heightFrom}; the map's default height is drawn, never said to be known. */
 function heightOf(parts) {
-  const tagged = parts.filter(p => p.height > 0 && !(p.source !== 'cm' && p.heightFrom !== 'cm' && isDefaultOsmHeight(p.height, p.base)));
+  const tagged = parts.filter(p => p.height > 0 && p.heightFrom !== 'default' && p.heightFrom !== 'limited' && !(p.source !== 'cm' && p.heightFrom !== 'cm' && isDefaultOsmHeight(p.height, p.base)));
   const top = (tagged.length ? tagged : parts).reduce((a, b) => ((b.height || 0) > (a.height || 0) ? b : a));
   return {heightM: Number.isFinite(top.height) && top.height > 0 ? top.height : MIN_DISPLAY_HEIGHT_M, heightKnown: tagged.length > 0,
     heightFrom: tagged.length ? (top.source === 'cm' || top.heightFrom === 'cm' ? 'citymeter' : 'osm') : 'default'};
@@ -1138,15 +1138,29 @@ export function buildingWords(state, {lang = 'th', unit = '', listed = ''} = {})
  *   features()    what is drawn, for the page's camera and x-ray; rings(): the cores its grey layers leave out
  * `onChange({features, byPlace})`: the drawn set or a place's state changed; not called back from the page's own update().
  * `onSelect({placeIds, rowIds, feature, event})`: a press on a drawn building.
+ * `modelMaxM`: a modelled height above this is not believed (0.9.0: between towers the model gives a temple hall their
+ * height); the building is drawn at the map's default height. With a scene a modelled height is also limited by the size
+ * of the footprint (scene.js modelHeight). Neither height is said to be known; a height the map states stays as it is.
  */
 export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourceId = 'openmaptiles', beforeId = undefined, colors = () => ({}), reachM = PLACE_REACH_M,
-  locateSites = true, layer = true, onChange = null, onSelect = null, onError = () => {}, loadTile = createCmTileLoader()} = {}) {
+  locateSites = true, layer = true, scene = null, modelMaxM = scene?.place.modelMaxM ?? null, onChange = null, onSelect = null, onError = () => {}, loadTile = createCmTileLoader()} = {}) {
   let places = [], hosts = [], drawn = [], sites = null, sitesTask = null, timer = 0, disposed = false, busy = false, drawnSign = '', stateSign = '';
   const answers = new Map();                        // what was asked (`askOf`) → {how, parts, …, done}
   const osmTiles = new Map(), cmTiles = new Map();  // tile → its parts; a CityMETER tile that failed: null, asked again after the next move
   const cmLoading = new Set(), cmIndexes = new Map();
   const units = createBuildingUnitStore({base: `${base}building-units/`, fetchJSON, onLoad: () => { for (const p of places) if (!p.province && answers.has(p.ask)) Object.assign(answers.get(p.ask), {done: false, state: null}); schedule(); }, onError: () => schedule()});
 
+  const believed = a => {
+    if (a && (Number.isFinite(modelMaxM) || scene)) a.parts = a.parts.map(part => {
+      if (!(part.source === 'cm' || part.heightFrom === 'cm')) return part;
+      const most = scene ? scene.modelHeight(part.height, part.areaM2) : part.height, low = Number.isFinite(modelMaxM) && part.height > modelMaxM;
+      if (!low && most >= part.height) return part;
+      const plain = {...part, height: low ? OSM_DEFAULT_HEIGHT_M : most, heightFrom: low ? 'default' : 'limited'};
+      sourcePartOf.set(plain, sourcePartOf.get(part) || part);
+      return plain;
+    });
+    return a;
+  };
   const empty = {type: 'FeatureCollection', features: []}, before = beforeId && map.getLayer(beforeId) ? beforeId : undefined;
   const ink = () => { const c = colors() || {}; return {fill: c.fill || '#347DA8', near: c.near || c.fill || '#176B82'}; };
   const fillOf = fill => ['coalesce', ['get', 'color'], fill];
@@ -1155,7 +1169,14 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
     paint: {'line-color': ink().near, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.5, 17, 2.5, 20, 4]}}, before);
   if (layer) map.addLayer({id: PLACE_LAYER, type: 'fill-extrusion', source: PLACE_LAYER, minzoom: CAMPUS_MIN_ZOOM, filter: ['==', ['get', 'render_as'], 'extrusion'],
     paint: {'fill-extrusion-color': fillOf(ink().fill), 'fill-extrusion-base': ['get', 'display_base_m'], 'fill-extrusion-height': ['get', 'display_height_m'],
-      'fill-extrusion-opacity': 1, 'fill-extrusion-vertical-gradient': true}}, before);
+      'fill-extrusion-opacity': scene ? scene.place.opacity : 1, 'fill-extrusion-vertical-gradient': true}}, before);
+  /**
+   * The drawn shape and the lift of a building: the family's scene preset when the page gives one (js/shell/scene.js: the same
+   * corner radius, offset and lift as the grey focus tier round it, following the zoom as that tier does), else 0.8.0's own.
+   */
+  const zoomStep = () => (scene ? Math.floor(map.getZoom()) : 0);
+  const drawnShape = part => (scene ? scene.shape({type: 'Polygon', coordinates: [part.outer, ...(part.holes || [])]}, map.getZoom(), part.outer[0][1]).coordinates : null);
+  const liftOf = () => (scene ? scene.liftM - DRAW_LIFT_M : 0);
 
   /* the tiles */
 
@@ -1310,14 +1331,17 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
         byPart.set(key, {f, part, p, a, how: a.how, ids: [p.id], rows: [...p.rowIds]});
       });
     }
-    return [...byPart].map(([key, {f, part, p, a, how, ids, rows}], i) => ({sign: `${key}:${how}:${p.color || ''}:${ids.join()}:${rows.join()}`, feature: {type: 'Feature', id: `place:${p.id}:${i}`,
-      geometry: {type: 'Polygon', coordinates: [growRingM(part.outer, DRAW_OFFSET_M), ...f.geometry.coordinates.slice(1)]},
-      properties: {...f.properties, host_id: `place:${p.id}:${part.point}`, geometry_role: 'place_building', match_method: how, how, place_ids: ids, venue_ids: ids, selected_venue_ids: ids,
+    return [...byPart].map(([key, {f, part, p, a, how, ids, rows}], i) => ({sign: `${key}:${how}:${p.color || ''}:${ids.join()}:${rows.join()}:${zoomStep()}`, feature: {type: 'Feature', id: `place:${p.id}:${i}`,
+      geometry: {type: 'Polygon', coordinates: drawnShape(part) || [growRingM(part.outer, DRAW_OFFSET_M), ...f.geometry.coordinates.slice(1)]},
+      properties: {...f.properties, display_height_m: f.properties.display_height_m + liftOf(), host_id: `place:${p.id}:${part.point}`, geometry_role: 'place_building', match_method: how, how, place_ids: ids, venue_ids: ids, selected_venue_ids: ids,
         mall_ids: a.siteId ? [a.siteId] : [], site_id: a.siteId || '', venue_names: [p.label || ''], outlet_ids: [...new Set(rows)], ...(p.color ? {color: p.color} : {})},
       _ring: growRingM(part.outer, -CORE_INSET_M)}}));
   }
-  /** The sign on the ground of the buildings that are not confirmed by the point itself: dashed when nearest, solid when listed. */
-  const groundOf = features => features.filter(f => f.properties.how === 'nearest' || f.properties.how === 'listed').map(f => {
+  /**
+   * The sign on the ground of the buildings that are not confirmed by the point itself: dashed when nearest, solid when
+   * listed. With a scene only the nearest one has it: a solid line round each of a hundred buildings hides the buildings.
+   */
+  const groundOf = features => features.filter(f => f.properties.how === 'nearest' || (f.properties.how === 'listed' && !scene)).map(f => {
     const ring = growRingM(f._ring, GROUND_GROW_M + CORE_INSET_M);
     return {type: 'Feature', properties: {render_as: 'ground', how: f.properties.how, place_ids: f.properties.place_ids}, geometry: f.properties.how === 'nearest' ? {type: 'MultiLineString', coordinates: dashedRing(ring)} : {type: 'LineString', coordinates: ring}};
   });
@@ -1345,7 +1369,7 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
     const todo = open().filter(p => units.settled(p.province) && (sites || !(locateSites || p.siteId)));
     if (!todo.length) return;
     const pass = {raw: null, osm: new Map(), used: new Set()};
-    for (const p of todo) { const a = look(p, pass); if (a) { answers.delete(p.ask); answers.set(p.ask, a); } }
+    for (const p of todo) { const a = believed(look(p, pass)); if (a) { answers.delete(p.ask); answers.set(p.ask, a); } }
     while (answers.size > 3000) answers.delete(answers.keys().next().value);
     for (const [tiles, most] of [[osmTiles, TILES_KEPT], [cmTiles, CM_TILES_KEPT]]) for (const k of tiles.keys()) if (tiles.size > most && !pass.used.has(k)) tiles.delete(k);
     draw();
@@ -1390,13 +1414,15 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
   const over = () => { map.getCanvas().style.cursor = 'pointer'; }, out = () => { map.getCanvas().style.cursor = ''; };
   map.on('idle', schedule);
   map.on('moveend', moved);
+  const rezoom = () => { if (scene && !disposed) draw(); };
+  map.on('zoomend', rezoom);
   if (typeof onSelect !== 'function' || !layer) onSelect = null;
   if (onSelect) { map.on('click', PLACE_LAYER, press); map.on('mouseenter', PLACE_LAYER, over); map.on('mouseleave', PLACE_LAYER, out); }
   function dispose() {
     if (disposed) return;
     disposed = true;
     clearTimeout(timer);
-    map.off('idle', schedule); map.off('moveend', moved);
+    map.off('idle', schedule); map.off('moveend', moved); map.off('zoomend', rezoom);
     if (onSelect) { map.off('click', PLACE_LAYER, press); map.off('mouseenter', PLACE_LAYER, over); map.off('mouseleave', PLACE_LAYER, out); }
     places = []; drawn = [];
     try { for (const id of [PLACE_LAYER, PLACE_GROUND_LAYER]) if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(PLACE_LAYER)) map.removeSource(PLACE_LAYER); } catch { /* the style is already gone */ }
