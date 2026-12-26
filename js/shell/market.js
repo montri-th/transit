@@ -52,7 +52,7 @@ export const LIMITS = Object.freeze({
 /** Pictograms (Material Symbols Rounded, a subset); a dataset's stands under its path. */
 const GLYPH = Object.fromEntries(('home:E9B2 students:F233 luggage:F235 fee:EF63 compare:E915 date:E878 up:E8E5 down:E8E3 flat:E8E4 distance:E41C people:F8D9 area:E55B condominium:EA40 hotel:EFDF housingestate:E58A industrialestate:EBB8 landexpropriation:E55B office:F1D0 '
   + 'shophouserent:EA12 shophousesale:EA12 shoppingcenter:E54C apparel:EF7B bank:E2EB beautyclinic:E0A7 beautystores:EF9D camera:E412 carservice:EA56 cinematheatre:E404 company:E943 factory:EBBC fitness:EB43 furniture:EFED goldshops:E8E0 grocery:E8CC hobbystores:E7C8 luxurybrands:EAD5 '
-  + 'marketfoodcourt:EA12 massagespa:EB4C nail:E764 opticalshops:F6EE pet:E91D pharmacy:E550 playground:EA52 restaurant:E56C salonbarber:E14E sportstores:EA26 touristdestination:EF75 artsedutainment:EA36 governmentoffice:E84F hospital:E548 park:EA63 road:EF3B school:E80C temple:EAB3 transit:E570 university:EA3E').split(' ').map(x => x.split(':')));
+  + 'marketfoodcourt:EA12 massagespa:EB4C nail:E764 nonbank:EF63 opticalshops:F6EE pet:E91D pharmacy:E550 playground:EA52 restaurant:E56C salonbarber:E14E sportstores:EA26 touristdestination:EF75 artsedutainment:EA36 governmentoffice:E84F hospital:E548 park:EA63 road:EF3B school:E80C temple:EAB3 transit:E570 university:EA3E').split(' ').map(x => x.split(':')));
 export const iconCode = role => GLYPH[String(role).split('.')[0]] || 'F20E';
 
 /* --- small helpers --- */

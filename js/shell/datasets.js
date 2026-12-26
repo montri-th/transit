@@ -103,6 +103,7 @@ export const DEMOS = Object.freeze([
   {path: 'marketfoodcourt', name: 'Market and Food Court', group: 'Location', at: true, en: true},
   {path: 'massagespa', name: 'Massage and Spa', group: 'Location', at: true, en: true},
   {path: 'nail', name: 'Nail Salon', group: 'Location', at: true, en: true},
+  {path: 'nonbank', name: 'Non-bank', group: 'Location', at: true, en: true},
   {path: 'opticalshops', name: 'Optical Shops', group: 'Location', at: true, en: true},
   {path: 'pet', name: 'Pet', group: 'Location', at: true, en: true},
   {path: 'pharmacy', name: 'Pharmacy', group: 'Location', at: true, en: true},
