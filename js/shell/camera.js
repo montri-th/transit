@@ -23,10 +23,9 @@
  * a flat view, so fitPitched starts from that answer and zooms out in 0.1 steps
  * until every corner of the box projects inside the padded viewport.
  *
- * Building view (owner instruction for CityMETER · Shopping centers 2026-10-25 18:49, “tap a pin
- * or a building → the 3D building in two-point perspective, zoomed to fit the viewport, always”,
- * and for Fitness 2026-10-29 19:47, “อาคารที่เลือก หรือ on focus ให้แสดงด้วยมุมมอง 2-point
- * perspective เสมอ zoom to fit viewport เสมอ”; module shared with Shopping centers): fitBuilding
+ * Building view (at the owner's request for CityMETER · Shopping centers of 2026-10-25 and for Fitness of 2026-10-29:
+ * a pin or a building that is opened is always shown in 3D, in two-point perspective, zoomed to fit the viewport;
+ * module shared with Shopping centers): fitBuilding
  * turns the eye camera corner-on to the building — bearing = dominant wall direction + 45°, so two
  * faces and two vanishing points show — and re-centres and zooms until the projected box of every
  * footprint and roof vertex fills the free part of the map (below the toolbar, above the bottom
@@ -354,7 +353,7 @@ const metresPerPixel = (lat, z) => (40075016.686 * Math.cos(lat * RAD)) / (512 *
  * fills `fill` of the box. Computes with instant jumps, restores the start camera, then animates
  * (flyTo when the target is far). `project` is injectable for tests. Returns the target camera.
  *
- * On terrain (owner 2026-11-01: “อยากให้เห็นอาคารบนภูมิประเทศ”) the building stands on the drawn ground — MapLibre
+ * On terrain (at the owner's request of 2026-11-01) the building stands on the drawn ground — MapLibre
  * lifts a fill-extrusion by the elevation at its centroid — so the fit works on a local plane at the anchor's ground G:
  * every point at its altitude + its ground (`projectAbs`): the ground a point carries as its 4th value (the caller's
  * one sample per piece, at the piece's centroid, where MapLibre lifts it — 0.3.2: a small building on a slope sat off

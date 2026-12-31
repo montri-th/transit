@@ -50,6 +50,8 @@ import {areaName} from './shell/subareas.js';
 import {placeStations, buildStationModel, buildDistrictLevel, districtRank, renderStationArea} from './station-area.js';
 import {mapBudget, budgetPixelRatio, reloadOnContextLoss} from './shell/maplibre-guard.js';
 import {pageTitle} from './shell/title.js';
+import {installFinder} from './shell/finder.js';
+import * as FIND from './find.js';
 import {createMarket} from './shell/market.js';
 import {pageFreshness} from './shell/fresh-line.js';
 import {decodeOperatorLogos, lineLogos, lineMark} from './operator-logos.js';
@@ -1190,6 +1192,8 @@ async function init() {
     try { $('theme').value = localStorage.getItem('citymeter-transit-theme') || 'auto'; } catch {}
     applyTheme();
     wireEvents();
+    // A name typed opens what it names (js/shell/finder.js; the names of this page: js/find.js).
+    state.finder = installFinder({register: FIND, context: () => ({data: state.data})});
     // A link to a district or a subdistrict waits a moment for the outlines of its province, so the page opens on it.
     if (openDistrict()) await Promise.race([subs.ensure(openDistrict()), new Promise(resolve => setTimeout(resolve, 2500))]);
     update();

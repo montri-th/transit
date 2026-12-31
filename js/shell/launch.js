@@ -34,11 +34,11 @@
  * the map is still loading until window.__citymeter.map reports loaded (or the demo shows #map-failure).
  * Marks for measuring (0.6.0): performance marks citymeter:ready, citymeter:map-ready and citymeter:partial; the
  * event citymeter:map-ready follows the mark.
- * The theme before the first paint (0.6.0, owner 2026-11-11 20:38: “หน้ารอโหลดเป็นสีขาวสว่างแม้ใน dark theme”): this
+ * The theme before the first paint (0.6.0, at the owner's request: the waiting page was white in the dark theme too): this
  * script sets html[data-theme] at once — the reader's choice for this demo (data-theme-key names the localStorage key
  * js/app.js writes), else the device's — with the matching color-scheme and theme-color, so the page and this card
  * are dark from the first frame. js/app.js sets the same value again when it starts.
- * A page that was stopped (0.6.0, same message: “เวบโหลดไม่สำเร็จดับบ่อยมาก”): a phone ends a page that asks for too
+ * A page that was stopped (0.6.0, the same request: pages often died while loading): a phone ends a page that asks for too
  * much memory, and a map can lose its WebGL context. The page keeps a mark in sessionStorage while it is on screen;
  * when the mark is still there at the next start (no pagehide, so the browser ended it), or the demo reports
  *   window.dispatchEvent(new CustomEvent('citymeter:map-trouble',{detail:{kind:'context-lost'}}))

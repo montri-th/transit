@@ -19,6 +19,10 @@
  */
 export const GUARDED_VERSION = '5.6.2';
 
+/** The map of this page: every page hands it to one of the guards below (0.11.0; js/shell/zones.js draws on it). */
+let page = null;
+export const mapNow = () => page;
+
 /** Wrap `children` of the ideal tiles the 5.6.2 check reads wrongly; returns how many it wrapped. */
 export function padOverscaledChildren(idealTileIDs, zoom, maxzoom) {
   if (!Number.isFinite(maxzoom) || !(zoom + 1 <= maxzoom)) return 0;
@@ -41,6 +45,7 @@ export function padOverscaledChildren(idealTileIDs, zoom, maxzoom) {
  * later). Returns true when it is installed (or already was), false when the version or the internals differ.
  */
 export function guardRetainedTiles(map, version) {
+  if (map) page = map;
   if (version !== GUARDED_VERSION) return false;
   const caches = map?.style?.sourceCaches;
   const first = caches && Object.values(caches)[0];
@@ -90,8 +95,8 @@ export function guardElevationFreeze(map, version) {
 }
 
 /**
- * What the map may hold on this device (shell 0.6.0; owner 2026-11-11 20:38 on a phone: “เวบโหลดไม่สำเร็จดับบ่อยมาก …
- * อาคาร 3d ไม่แสดงเลย”). Measured on the live Hotel page the same day in a 393 px wide frame: opening อำเภอกะทู้ shaped
+ * What the map may hold on this device (shell 0.6.0, at the owner's request: on a phone the page often
+ * died while loading and no 3D building was drawn). Measured on the live Hotel page the same day in a 393 px wide frame: opening อำเภอกะทู้ shaped
  * 18,209 focus buildings (the page's memory 87 → 266 MB) and the terrain kept up to 30 textures of 1024 × 1024 with a
  * depth buffer each, all drawn at the screen's own pixel ratio (3 on a phone). A phone ends a page that asks for
  * that much, so three levels:
@@ -147,6 +152,7 @@ export function capTerrainPool(map, size, version = GUARDED_VERSION) {
  */
 export function watchContext(map, onLost, {delay = 400} = {}) {
   if (typeof map?.on !== 'function' || typeof onLost !== 'function') return () => {};
+  page = map;
   let timer = 0, done = false;
   const lost = () => { if (done) return; done = true; timer = setTimeout(onLost, delay); };
   map.on('webglcontextlost', lost);

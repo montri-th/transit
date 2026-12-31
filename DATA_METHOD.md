@@ -173,3 +173,9 @@ node --test tests/operator-logos.test.js
 - **ไม่ทราบไม่ใช่ศูนย์:** พื้นที่ที่ไม่มีสถานีอ่านว่าไม่พบ ก็ต่อเมื่อทุกสถานีของพื้นที่ที่อยู่เหนือขึ้นไประบุพื้นที่ได้ ถ้ายังมีสถานีที่ระบุไม่ได้ พื้นที่นั้นเป็นลายเส้นทแยง
 - **สายไม่ถูกแบ่ง:** สายวิ่งผ่านหลายเขต หน้านี้จึงบอกว่ามีสายใดจอดในพื้นที่ ไม่นับสายเป็นของเขตใด
 - **สี:** ระดับจำนวนสถานีชุดเดียวกับจังหวัด คำนวณจากแขวงหรือตำบลของเขตที่เปิด (`js/station-area.js`)
+
+## Names, links and people round a point (release 0.5.15)
+
+- **A name typed.** The list under the search box is made in the browser from the data of this page (`js/find.js`) and from the names of provinces, districts and subdistricts of CityMETER · Administrative Area (`data/market/names.json`). A name written another way, on the other keyboard layout or with a word one or two keys off is still found; a guess stands apart under its own heading. A press opens the view the name means, and nothing in the data changes.
+- **People round a point.** About how many people live within a distance of a point comes from CityMETER · Resident: the registered people of November 2026, shared over the buildings that should be homes, in squares of about 180 m. It is an estimate, rounded to two figures. It says nothing about who passes by, who buys, or tenants and workers registered elsewhere.
+- **Kept places.** A place kept with «เก็บ» stays in the reader's own browser. Nothing is sent anywhere.

@@ -4,7 +4,7 @@
  * at any pan, pitch or zoom (shared with CityMETER · Luxury Brands, Shopping
  * centers, Restaurants, Fitness and the Hotel-family demos). There the solid is the focus-tier building of
  * the open building or item (js/app.js#focusTarget, js/massing.js#featuresOf),
- * owner instruction 2026-10-29: “อย่าให้ 3d building mass ตึกอื่นบังอาคารที่กำลังดูอยู่”.
+ * at the owner's request of 2026-10-29: no other building stands in front of the one being looked at.
  *
  * Why a custom layer: MapLibre fill-extrusion layers always depth-test against
  * each other, and translucent ones still write depth (draw_fill_extrusion.ts

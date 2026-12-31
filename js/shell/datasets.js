@@ -9,18 +9,17 @@
  * of 2026-11-08. The other thirteen groups read the same as on 2026-11-08 and 2026-11-10. University moved with them;
  * its demo (registry research.TH.university, montri-th/university) joined in 0.6.1, 2026-11-12. Commercial District
  * (the central neighbourhood registry against the 16 demos, montri-th/commercialdistrict) joined in 0.6.2, 2026-11-16,
- * in Location by the owner's request of that day (“publish เป็นส่วนต่อเนื่องกับ https://citymeter.pages.dev/ ในหมวด
- * Location”); the registry carries it since as research.TH.commercialdistrict, Location (read 2026-11-18). Housing Estate (registry research.TH.housing_estate, group Land;
+ * in Location by the owner's request of that day; the registry carries it since as research.TH.commercialdistrict, Location (read 2026-11-18). Housing Estate (registry research.TH.housing_estate, group Land;
  * montri-th/housingestate) joined in 0.6.3, 2026-11-18. Tourism (registry research.TH.tourism_supply, group Location by
  * the owner's confirmation of 2026-11-27; montri-th/tourism: attractions, activities and communities) joined in 0.6.6,
  * 2026-11-27. Administrative Area (registry research.TH.local-administrative-organizations, the research sheet
  * “Administrative area”: provinces, อปท. and Bangkok's แขวง; montri-th/administrativearea) joined in 0.6.7, 2026-12-02, in
- * Location by the owner's answer of that day (“Location (Recommended)”; the registry row had no dataset_group yet). Road
+ * Location by the owner's answer of that day (the registry row had no dataset_group yet). Road
  * (registry research.TH.road, group Living with review status proposed, read 2026-12-04; montri-th/road: public roads by
  * type, reported traffic volumes and who maintains them) joined in 0.6.8, 2026-12-04. Optical Shops (registry
  * research.TH.optical, group Location, read 2026-12-09; montri-th/opticalshops: optical shops across Thailand by brand,
  * venue and the central neighbourhood registry) joined in 0.6.9, 2026-12-09. Tourism became Tourist Destination in
- * 0.6.10, 2026-12-12 (owner: “ปรับ URL จาก tourism ไปเป็น touristdestination”; montri-th/touristdestination, formerly
+ * 0.6.10, 2026-12-12 (a new address at the owner's request; montri-th/touristdestination, formerly
  * montri-th/tourism; the same registry row and production code `tourism`). Factory's demo address
  * was added to the registry on 2026-11-08. Industrial Estate (registry
  * research.TH.industrial_estates, group Land) lives inside the Factory repository: `pages` is its path on GitHub Pages
@@ -130,9 +129,16 @@ export const DEMOS = Object.freeze([
  * and its `path` on the CityMETER Pages site (0.5.4). */
 export const demoPath = demo => (demo.pages && /\.github\.io$/.test(new URL(DEMO_ORIGIN).hostname) ? demo.pages : demo.path);
 
+/** The demo this page belongs to, by its path (/hotel/…), or null. The longest matching path wins, so a demo kept
+ * inside another repository (/factory/industrialestate/ on GitHub Pages) is never taken for its host (0.5.4). */
+export const currentDemo = (pathname = '') => DEMOS
+  .flatMap(d => [d.path, d.pages].filter(Boolean).map(path => ({d, path})))
+  .filter(({path}) => pathname === `/${path}` || pathname.startsWith(`/${path}/`))
+  .sort((a, b) => b.path.length - a.path.length)[0]?.d || null;
+
 /** The start page of a demo. */
 export const demoUrl = demo => `${DEMO_ORIGIN}/${demoPath(demo)}/`;
 
 /** The demo hub on the showcase, one page per language. The logo keeps going to production; the picker ends with a
- * link here (owner 2026-11-09, “ตามที่เสนอ”; demo-platform-review §7). */
+ * link here (owner's decision of 2026-11-09; demo-platform-review §7). */
 export const hubUrl = (lang = 'th') => `${DEMO_ORIGIN}/CityMETER/${lang === 'en' ? 'en/' : ''}demos/`;
