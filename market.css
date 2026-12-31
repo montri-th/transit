@@ -318,7 +318,7 @@
 .mz-say small, .mz-note { font-size: 13px; color: var(--text-secondary); }
 .mz-link { min-block-size: 32px; padding: 0; border: 0; background: none; text-align: start; text-decoration: underline; text-underline-offset: 3px; }
 .mz-list { display: grid; gap: 6px; }
-.mz-list button { display: grid; grid-template-columns: minmax(34px, auto) minmax(0, 1fr); align-items: center; gap: 10px; box-sizing: border-box; inline-size: 100%; min-block-size: 48px; padding: 6px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm, 10px); background: var(--surface-alt); text-align: start; }
+.mz-list button { display: grid; grid-template-columns: minmax(34px, auto) minmax(0, 1fr); align-items: center; gap: 10px; box-sizing: border-box; inline-size: 100%; min-block-size: 48px; padding: 6px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-sm, 10px); background: var(--surface-alt); text-align: start; white-space: normal; }
 .mz-list.is-open button { grid-template-columns: minmax(0, 1fr); border-style: dashed; }
 .mz-list button:hover { background: var(--surface-soft); }
 .mz-list button[aria-current] { border-color: var(--text-primary); }
@@ -327,6 +327,11 @@
 .mz-list small { display: block; font-size: 12px; color: var(--text-secondary); }
 .mz-more, .mz-all, .mz-do button, .mz-do a { justify-self: start; display: inline-flex; align-items: center; box-sizing: border-box; min-block-size: 44px; padding: 0 16px; border: 1px solid var(--border-emphasis); border-radius: 999px; background: none; font-size: 14px; color: var(--text-primary); text-decoration: none; }
 .mz-all[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-canvas, var(--surface-card)); }
+.mz-pick { display: grid; gap: 4px; font-size: 13px; color: var(--text-secondary); }
+.mz-pick select { box-sizing: border-box; inline-size: 100%; min-block-size: 44px; padding: 0 12px; border: 1px solid var(--border-emphasis); border-radius: var(--radius-sm, 10px); background: var(--surface-card); color: var(--text-primary); font: inherit; font-size: 14px; }
+.mz-pick select:focus-visible { outline: 2px solid var(--interaction-focus-ring); outline-offset: 2px; }
+.mz h5 { margin: 8px 0 2px; font-size: 13px; font-weight: 600; }
+.mz-said small { display: block; font-size: 12px; color: var(--text-metadata); }
 .mz-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-secondary); }
 .mz-key span { display: inline-flex; align-items: center; gap: 6px; }
 .mz-key i, .mz-bars i { display: block; block-size: 7px; border-radius: 2px; background: var(--border-emphasis); }
@@ -361,5 +366,11 @@
 .mz-card .mz-do { flex-wrap: nowrap; align-items: center; gap: 4px; margin: 0; }
 .mz-card .mz-do button { min-block-size: 44px; padding: 0 14px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .mz-card .mz-do .mz-x { inline-size: 44px; margin: 0 -8px 0 0; padding: 0; border: 0; }
+/* A page whose own card on a phone is one line hides its paragraphs and folds the dock: the count and the buttons of an open neighbourhood stay. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .map-aha.mz-card .mz-do { display: flex; }
+  .map-aha.mz-card > div > p:not(.map-aha-crumb) { display: block; margin: 1px 0 0; font-size: 12px; color: var(--text-secondary); }
+  .map-panel.has-zone .map-dock:has(> .mz-card) { display: flex; }
+}
 .mz-said { display: grid; gap: 10px; font-size: 13px; }
 .mz-said a { display: block; min-block-size: 24px; font-size: 12px; color: var(--text-secondary); text-underline-offset: 3px; overflow-wrap: anywhere; }

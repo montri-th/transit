@@ -603,12 +603,13 @@ export function growRingM(ring, d) {
 export const PIN_SOURCES = Object.freeze({
   osm: {role: 'pin_building_basemap', heightStatus: 'basemap_render_height', source: 'OpenMapTiles building (OpenFreeMap) © OpenStreetMap contributors'},
   cm: {role: 'pin_building_citymeter', heightStatus: 'citymeter_model_estimate', source: 'CityMETER Building V4'},
+  plan: {role: 'pin_building_site_plan', heightStatus: 'floors_of_the_site_plan', source: 'The site plan the project publishes'},
   osmCmHeight: {role: 'pin_building_basemap', heightStatus: 'citymeter_model_estimate', source: 'OpenMapTiles building (OpenFreeMap) © OpenStreetMap contributors · height: CityMETER Building V4'},
 });
 export function pinFeatures(venueId, match) {
   if (!match?.parts?.length) return [];
   return match.parts.map((part, i) => {
-    const kind = PIN_SOURCES[part.source === 'cm' ? 'cm' : part.heightFrom === 'cm' ? 'osmCmHeight' : 'osm'];
+    const kind = PIN_SOURCES[part.source === 'plan' ? 'plan' : part.source === 'cm' ? 'cm' : part.heightFrom === 'cm' ? 'osmCmHeight' : 'osm'];
     const height = Number.isFinite(part.height) && part.height > 0 ? part.height : null;
     const base = Math.max(0, part.base || 0);
     const top = Math.max(base + MIN_DISPLAY_HEIGHT_M, height ?? MIN_DISPLAY_HEIGHT_M);
@@ -1000,6 +1001,18 @@ const tileKey = t => `${t.z}/${t.x}/${t.y}`;
 const ringsOfPart = part => [part.outer, ...(part.holes || [])];
 /** Metres from a point to the walls of a part (its courtyards count); 0 when it stands in it. */
 const distanceToPartM = (point, part) => (insidePart(point, part) ? 0 : Math.min(...ringsOfPart(part).map(r => distanceToRingM(point, r))));
+/**
+ * Buildings no map holds yet, given by the page: `shapes` [{ring: closed [lon, lat] ring, heightM, baseM?, point?}, …] as parts:
+ * one building each, or several of one building under one `point` (a tower on a wider base). For a building read from the site
+ * plan its project publishes; a shape without a ring or a height is left out.
+ */
+export function shapeParts(shapes = []) {
+  return (Array.isArray(shapes) ? shapes : []).flatMap((s, i) => {
+    if (!Array.isArray(s?.ring) || s.ring.length < 4 || !s.ring.every(isPoint) || !(s.heightM > 0)) return [];
+    const outer = s.ring.map(p => [p[0], p[1]]), bbox = bboxOf(outer), {kx, ky} = metresPerDegree((bbox[1] + bbox[3]) / 2);
+    return [{fid: null, tile: 'plan', outer, holes: [], bbox, areaM2: Math.abs(ringArea(outer, kx, ky)), height: s.heightM, base: s.baseM || 0, hide3d: false, source: 'plan', site: true, point: Number.isInteger(s.point) ? s.point : i}];
+  });
+}
 /** One name per drawn footprint, so two places in one building draw it once. */
 const partKey = p => `${p.source === 'cm' ? 'cm' : p.tile}|${p.fid ?? ''}|${p.outer.length}|${p.outer[0].map(v => v.toFixed(7))}|${p.outer[1].map(v => v.toFixed(7))}|${p.podium ? 'podium' : ''}${p.base || 0}`;
 
@@ -1083,10 +1096,10 @@ export function dashedRing(ring, on = DASH_M, off = GAP_M) {
 
 /** The roof over a set of parts: {heightM, heightKnown, heightFrom}; the map's default height is drawn, never said to be known. */
 function heightOf(parts) {
-  const tagged = parts.filter(p => p.height > 0 && p.heightFrom !== 'default' && p.heightFrom !== 'limited' && !(p.source !== 'cm' && p.heightFrom !== 'cm' && isDefaultOsmHeight(p.height, p.base)));
+  const tagged = parts.filter(p => p.height > 0 && p.heightFrom !== 'default' && p.heightFrom !== 'limited' && !(p.source !== 'cm' && p.source !== 'plan' && p.heightFrom !== 'cm' && isDefaultOsmHeight(p.height, p.base)));
   const top = (tagged.length ? tagged : parts).reduce((a, b) => ((b.height || 0) > (a.height || 0) ? b : a));
   return {heightM: Number.isFinite(top.height) && top.height > 0 ? top.height : MIN_DISPLAY_HEIGHT_M, heightKnown: tagged.length > 0,
-    heightFrom: tagged.length ? (top.source === 'cm' || top.heightFrom === 'cm' ? 'citymeter' : 'osm') : 'default'};
+    heightFrom: tagged.length ? (top.source === 'plan' ? 'plan' : top.source === 'cm' || top.heightFrom === 'cm' ? 'citymeter' : 'osm') : 'default'};
 }
 
 const WORDS = {
@@ -1112,10 +1125,10 @@ export function buildingWords(state, {lang = 'th', unit = '', listed = ''} = {})
 /**
  * Finder and layer in one for any page whose rows have a point: each place tied to its 3D building.
  *   const places = installPlaceBuildings(map, {fetchJSON, beforeId, colors: () => ({fill, near}), reachM: 25, onChange});
- *   places.update({places: [{id, lon, lat, province, siteId?, points?, reachM?, how?, rowIds, label, exclude?}], hosts: [ring, …]});
+ *   places.update({places: [{id, lon, lat, province, siteId?, points?, shapes?, reachM?, how?, rowIds, label, exclude?}], hosts: [ring, …]});
  * The first rule that finds a building answers, never a name:
- *   listed   `points`: one interior point per building, given by the data (`how`: the data's own word for how it found
- *            them, handed back as `basis`)
+ *   listed   `shapes`: the buildings themselves, for those no map holds yet (`shapeParts`); else `points`: one interior
+ *            point per building, given by the data (`how`: the data's own word for how it found them, handed back as `basis`)
  *   site     a checked site of several buildings: the one `siteId` names, else (`locateSites`) the one with a checked
  *            point in the building the place stands in; all its buildings, as `installSiteCampus`
  *   inside   the building the point stands in (PIN_TOLERANCE_M at its wall)
@@ -1131,7 +1144,8 @@ export function buildingWords(state, {lang = 'th', unit = '', listed = ''} = {})
  * from CAMPUS_MIN_ZOOM.
  *   stateOf(id)   undefined while tiles are not read, else {how, distanceM, buildings, of, areaM2, heightM, heightKnown,
  *                 heightFrom, siteId, checkedOn, basis, source, complete}; `distanceM`: from the point to the building
- *                 (0 inside, up to 3 at its wall); `heightKnown` false: the map's default height, not a height; `of`: how
+ *                 (0 inside, up to 3 at its wall); `heightKnown` false: the map's default height, not a height; `source`:
+ *                 'osm', 'citymeter' or 'plan' (the page's own `shapes`); `of`: how
  *                 many buildings the list or the site names; `complete` false: some of them stand in tiles not read yet
  *   anchorOf(id)  [lon, lat, roof height in metres] in the building, for the marker (js/shell/camera.js#projectPoint takes
  *                 the three), or null; the record keeps its own point
@@ -1280,6 +1294,7 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
 
   /** The answer for a place, or null while nothing can be said yet. `done` false: more of it stands in tiles not read. */
   function look(p, pass) {
+    if (p.shapes.length) return {how: 'listed', parts: p.shapes, of: p.shapes.length, done: true};
     if (p.points.length) {
       const {parts, partial} = ofPoints(p.points, pass, {main: true});
       if (parts.length) return {how: 'listed', parts, of: p.points.length, done: !partial};
@@ -1312,7 +1327,7 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
       const buildings = buildingsOf(a.parts), here = [p.lon, p.lat];
       a.state = {how: a.how, distanceM: a.parts.length ? Math.round((a.distanceM ?? Math.min(...a.parts.map(part => distanceToPartM(here, part)))) * 10) / 10 : null, buildings: buildings.length, of: a.of,
         areaM2: Math.round(buildings.reduce((sum, parts) => sum + groundArea(parts), 0)), ...(a.parts.length ? heightOf(a.parts) : {heightM: null, heightKnown: false, heightFrom: ''}),
-        siteId: a.siteId || '', checkedOn: a.checkedOn || '', basis: a.how === 'listed' ? p.how || '' : '', source: a.parts.length ? (a.parts.some(part => part.source === 'cm') ? 'citymeter' : 'osm') : '', complete: a.done};
+        siteId: a.siteId || '', checkedOn: a.checkedOn || '', basis: a.how === 'listed' ? p.how || '' : '', source: a.parts.length ? (a.parts.some(part => part.source === 'plan') ? 'plan' : a.parts.some(part => part.source === 'cm') ? 'citymeter' : 'osm') : '', complete: a.done};
     }
     return a.state;
   }
@@ -1397,13 +1412,13 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
   const moved = () => { for (const [k, v] of cmTiles) if (!v) cmTiles.delete(k); check(); };
 
   /** What is asked for a place: the same words, the same answer. */
-  const askOf = p => [p.id, p.lon, p.lat, p.province, p.siteId, p.reachM, p.points.map(q => q.join()).join(';'), (p.rings || []).length].join('|');
+  const askOf = p => [p.id, p.lon, p.lat, p.province, p.siteId, p.reachM, p.points.map(q => q.join()).join(';'), (p.rings || []).length, p.shapes.map(partKey).join(';')].join('|');
   function update(next = {}) {
     if (disposed) return;
     if ('hosts' in next) hosts = (next.hosts || []).filter(r => Array.isArray(r) && r.length >= 4);
     if ('places' in next) {
       places = (next.places || []).filter(p => p && p.id != null && Number.isFinite(p.lon) && Number.isFinite(p.lat)).map(p => {
-        const q = {...p, province: p.province || '', siteId: p.siteId || '', points: (Array.isArray(p.points) ? p.points : []).filter(isPoint), reachM: Number.isFinite(p.reachM) ? p.reachM : reachM, rowIds: p.rowIds || []};
+        const q = {...p, province: p.province || '', siteId: p.siteId || '', points: (Array.isArray(p.points) ? p.points : []).filter(isPoint), shapes: shapeParts(p.shapes), reachM: Number.isFinite(p.reachM) ? p.reachM : reachM, rowIds: p.rowIds || []};
         q.ask = askOf(q);
         return q;
       });
