@@ -8,7 +8,7 @@
  * referring site, no number or code for the reader or the device, no cookie. Nothing in a line ties it to another.
  *
  * A line under the answer says so on every page and opens the list of what is counted, with a switch that turns it off for
- * this browser. A browser that asks not to be tracked (Global Privacy Control, Do Not Track), a page run by a program and a
+ * this browser. Beside it stands the way to the terms of use of the data (0.14.0). A browser that asks not to be tracked (Global Privacy Control, Do Not Track), a page run by a program and a
  * copy of the page on another site are never counted. Without the counter on the site's side the line goes nowhere.
  *
  * Part of the shared CityMETER demo shell: edit it in every repository at once (js/shell/manifest.json).
@@ -21,6 +21,8 @@ import {VISITS_KEY} from './keep.js';
 import {COUNT_PATH, tally, takeCounts, lineOf} from './tally.js';
 
 export const OFF_KEY = 'citymeter:count';
+/** The page that says how the data may be used, at the root of the site (0.14.0). */
+export const TERMS_PATH = Object.freeze({th: '/terms/', en: '/en/terms/'});
 const L = (th, en) => (LANG === 'en' ? en : th);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
@@ -42,7 +44,7 @@ export const cameWord = days => (days >= 8 ? 'often' : days >= 2 ? 'again' : 'fi
 /** What is counted and what never is, in words: the same list the code keeps. */
 export function countWords() {
   return {
-    line: L('นับการใช้งานแบบไม่ระบุตัวตน', 'Use is counted without knowing who'), open: L('ดูว่านับอะไร', 'See what is counted'),
+    line: L('นับการใช้งานแบบไม่ระบุตัวตน', 'Use is counted without knowing who'), open: L('ดูว่านับอะไร', 'See what is counted'), terms: L('ใช้ข้อมูลหน้านี้ได้แค่ไหน', 'How this data may be used'),
     title: L('เรานับอะไรบ้าง', 'What we count'),
     why: L('เราอยากรู้ว่าหน้าไหนช่วยคุณได้จริง จึงนับเป็นตัวเลขรวมของทุกคน', 'To learn which pages help, we keep totals for everyone together.'),
     yes: [L('หน้าที่เปิด ภาษา จอเล็กหรือจอกว้าง และเวลาที่เปิดหน้าไว้', 'The page, its language, a small or a wide screen, and how long it was open'),
@@ -88,7 +90,7 @@ export function installCount({doc = document, win = window, clock = () => Date.n
   if (panel && !doc.getElementById('count-line')) {
     const line = doc.createElement('p'); let dialog = null;
     line.id = 'count-line'; line.className = 'count-line';
-    line.innerHTML = `${esc(w.line)} <button type="button" class="link-button" aria-haspopup="dialog">${esc(w.open)}</button>`;
+    line.innerHTML = `${esc(w.line)} <button type="button" class="link-button" aria-haspopup="dialog">${esc(w.open)}</button> <a class="link-button" href="${TERMS_PATH[LANG === 'en' ? 'en' : 'th']}">${esc(w.terms)}</a>`;
     (doc.getElementById('next-step') || doc.getElementById('panel-view') || panel.lastElementChild)?.after(line);
     const button = line.querySelector('button');
     const state = () => {

@@ -28,6 +28,7 @@ import {clean, key0, key1, key2, otherLayout, editDistance, allowedEdits, leadOf
 import {WORDS, rowNames, planRows, filtersToLift, filtersAgainst, rowsAfterWay, hopper} from '../js/shell/search.js';
 import {SITE as LINK_SITE, LINK_KINDS, slugOf, subjectOf, permalink, picturePath, toQuery} from '../js/shell/links.js';
 import {parcelOf, pictureSite} from '../js/shell/share.js';
+import {openParts, allParts, mergePart, refill, startAgain, PARTS_VERSION, EXACT_ZOOM} from '../js/shell/parts.js';
 import {addressFor, areaEntries, areaNote, askedNote, noteInEnglish} from '../js/shell/finder.js';
 import {createStore, itemOf, momentOf, offersCompare, comparable, rankRows, sayDifference, inLanguage, compareLink, readCompare, MAX_KEPT} from '../js/shell/keep.js';
 import {decodeHomes, peopleWithin, roundPeople, HOMES_SCHEMA} from '../js/shell/residents.js';
@@ -292,8 +293,9 @@ test('header: the demo list is one entry per demo, grouped Land · Location · L
   // (research.TH.temple; montri-th/temple). Resident (montri-th/resident, Living; no registry row yet) in 0.8.1.
   // Road Accessibility (research.TH.roadaccessibility, Living, read 2026-12-25; montri-th/roadaccessibility) in 0.8.2.
   // Non-bank (research.TH.non-bank, Location, beside Bank; montri-th/nonbank) in 0.10.1.
+  // Land for Sale (research.TH.land_for_sale, Land; montri-th/landsale) in 0.14.0.
   const inGroup = group => DEMOS.filter(d => d.group === group).map(d => d.path);
-  assert.deepEqual(inGroup('Land'), ['condominium', 'hotel', 'housingestate', 'industrialestate', 'landexpropriation', 'office', 'shophouserent', 'shophousesale', 'shoppingcenter']);
+  assert.deepEqual(inGroup('Land'), ['condominium', 'hotel', 'housingestate', 'industrialestate', 'landexpropriation', 'landsale', 'office', 'shophouserent', 'shophousesale', 'shoppingcenter']);
   assert.deepEqual(inGroup('Location'), ['administrativearea', 'apparel', 'bank', 'beautyclinic', 'beautystores', 'camera', 'carservice', 'cinematheatre', 'commercialdistrict', 'company', 'factory', 'fitness', 'furniture', 'goldshops', 'grocery', 'hobbystores', 'luxurybrands', 'marketfoodcourt', 'massagespa', 'nail', 'nonbank', 'opticalshops', 'pet', 'pharmacy', 'playground', 'restaurant', 'salonbarber', 'sportstores', 'touristdestination']);
   assert.deepEqual(inGroup('Living'), ['artsedutainment', 'governmentoffice', 'hospital', 'park', 'population', 'resident', 'road', 'roadaccessibility', 'school', 'temple', 'transit', 'university']);
   // Industrial Estate lives inside the Factory repository (0.5.4): its GitHub Pages path is factory/industrialestate,
@@ -492,8 +494,8 @@ test('header: the list ends with all demos on the showcase, in the page language
   assert.match(html, /<p class="dataset-hub"><a class="dataset-link" href="https:\/\/montri-th\.github\.io\/CityMETER\/demos\/\?at=BKK\/D\/1039">ดูเดโมทั้งหมด<\/a><\/p>$/);
   const office = DEMOS.find(d => d.path === 'office'), thai = DEMOS.find(d => !d.en);
   assert.equal(office.en, true, 'Office declares English (0.5.0)');
-  assert.deepEqual(DEMOS.filter(d => d.en).map(d => d.path).sort(), ['administrativearea', 'apparel', 'artsedutainment', 'bank', 'beautyclinic', 'beautystores', 'carservice', 'cinematheatre', 'commercialdistrict', 'company', 'condominium', 'factory', 'furniture', 'goldshops', 'governmentoffice', 'hobbystores', 'hospital', 'hotel', 'housingestate', 'industrialestate', 'landexpropriation', 'marketfoodcourt', 'massagespa', 'nail', 'nonbank', 'office', 'opticalshops', 'park', 'pet', 'pharmacy', 'playground', 'population', 'resident', 'restaurant', 'road', 'roadaccessibility', 'salonbarber', 'school', 'shophouserent', 'shophousesale', 'shoppingcenter', 'sportstores', 'temple', 'touristdestination', 'university'],
-    'Hotel and Hospital declare English (0.5.1); School, Government Office and Factory (0.5.2); Pharmacy and Restaurants (0.5.3); Industrial Estate (0.5.4); University (0.6.1); Commercial District (0.6.2); Housing Estate (0.6.3); Shopping Center (0.6.4); Tourism (0.6.6); Administrative Area (0.6.7); Road (0.6.8); Optical Shops (0.6.9); Tourist Destination, renamed from Tourism (0.6.10); Company (0.6.11); Population (0.7.5); Land Expropriation (0.7.6); the fifteen demos of 0.7.7; the seven demos of 0.7.8; Resident (0.8.1); Road Accessibility (0.8.2)');
+  assert.deepEqual(DEMOS.filter(d => d.en).map(d => d.path).sort(), ['administrativearea', 'apparel', 'artsedutainment', 'bank', 'beautyclinic', 'beautystores', 'carservice', 'cinematheatre', 'commercialdistrict', 'company', 'condominium', 'factory', 'furniture', 'goldshops', 'governmentoffice', 'hobbystores', 'hospital', 'hotel', 'housingestate', 'industrialestate', 'landexpropriation', 'landsale', 'marketfoodcourt', 'massagespa', 'nail', 'nonbank', 'office', 'opticalshops', 'park', 'pet', 'pharmacy', 'playground', 'population', 'resident', 'restaurant', 'road', 'roadaccessibility', 'salonbarber', 'school', 'shophouserent', 'shophousesale', 'shoppingcenter', 'sportstores', 'temple', 'touristdestination', 'university'],
+    'Hotel and Hospital declare English (0.5.1); School, Government Office and Factory (0.5.2); Pharmacy and Restaurants (0.5.3); Industrial Estate (0.5.4); University (0.6.1); Commercial District (0.6.2); Housing Estate (0.6.3); Shopping Center (0.6.4); Tourism (0.6.6); Administrative Area (0.6.7); Road (0.6.8); Optical Shops (0.6.9); Tourist Destination, renamed from Tourism (0.6.10); Company (0.6.11); Population (0.7.5); Land Expropriation (0.7.6); the fifteen demos of 0.7.7; the seven demos of 0.7.8; Resident (0.8.1); Road Accessibility (0.8.2); Land for Sale (0.14.0)');
   assert.equal(demoHref(office, '?at=BKK/D/1039&lang=en', 'en'), 'https://montri-th.github.io/office/?at=BKK/D/1039&lang=en');
   assert.equal(demoHref(thai, '?at=BKK/D/1039&lang=en', 'en'), `https://montri-th.github.io/${thai.path}/?at=BKK/D/1039`, 'a demo without English opens in Thai');
   assert.equal(demoHref(office, '', 'en'), 'https://montri-th.github.io/office/?lang=en');
@@ -2690,9 +2692,17 @@ test('zones: the address says whether a neighbourhood is open, and the page is t
   if (ZONED.includes(dataset) && /state\.autoFocus/.test(app)) { assert.match(app, /state\.autoFocus && !zoneOpen\(\)/); assert.match(app, /watchZone\(/); }
 });
 
+test('market: a row of people and places near a point says its level in the short form, so its words keep their column', () => {
+  const code = readFileSync(new URL('../js/shell/market.js', import.meta.url), 'utf8'), rows = code.slice(code.indexOf('function aroundBlock(m) {'), code.indexOf('function insideBlock(m) {'));
+  assert.equal((rows.match(/level5\((?:x\.p|live\.p|live\.perP), standing\(/g) || []).length, 3, 'residents, residents for each place, and every other row');
+  assert.equal((rows.match(/among\(m, /g) || []).length, 1, 'what a level is compared with is said once, under the headline');
+});
+
 test('zones: an open neighbourhood is a link of its own, lies over the view while the place stays, and names the tab', () => {
   assert.deepEqual([...BESIDE_KEYS], ['z']); assert.equal(serialize(new URLSearchParams('z=Zw4rqpjec&at=BKK&d=bank')), 'd=bank&at=BKK&z=Zw4rqpjec');
   assert.deepEqual(subjectOf('bank', '?at=BKK&z=Zw4rqpjec'), {kind: 'district', id: 'Zw4rqpjec', rest: []}); assert.equal(permalink('bank', '?z=Zw4rqpjec', {name: 'Yaowarat'}), `${LINK_SITE}/district/bank/Zw4rqpjec/yaowarat`);
+  // a place of shops outside the registry of neighbourhoods, and a part of a wide one (Commercial District)
+  assert.deepEqual(subjectOf('commercialdistrict', '?z=Aw4rw0uj7'), {kind: 'district', id: 'Aw4rw0uj7', rest: []}); assert.equal(permalink('commercialdistrict', '?z=Aw4rw0uj7', {name: 'Ekkamai'}), `${LINK_SITE}/district/Aw4rw0uj7/ekkamai`);
   assert.equal(toQuery('/district/bank/Zw4rqpjec/yaowarat', ['bank', 'commercialdistrict']).query, 'z=Zw4rqpjec'); assert.equal(toQuery('/district/CMN-TH-0001', ['commercialdistrict']).query, 'f.neighborhood=CMN-TH-0001');
   const win = fakeWindow('?d=hotel&at=BKK&z=Zw4rqpjec').win;
   const nav = createNavigator(codec(), {win}), first = nav.read();
@@ -2749,7 +2759,7 @@ test('counting: one line when the page is left, with no name, no word typed and 
   doc.visibilityState = 'visible'; fire('visibilitychange'); now += 8000; tally('share'); doc.visibilityState = 'hidden'; fire('visibilitychange'); assert.equal(readLine(sent[1][1], ['bank']).view, 0, 'the same view is not a second one');
   kept[OFF_KEY] = 'off'; doc.visibilityState = 'visible'; fire('visibilitychange'); now += 90000; tally('open'); doc.visibilityState = 'hidden'; fire('visibilitychange'); assert.equal(sent.length, 2, 'turned off'); assert.deepEqual(takeCounts(), {});
   assert.equal(installCount({doc, win: {...win, location: {...win.location, hostname: 'montri-th.github.io', host: 'montri-th.github.io'}}}), null, 'a copy elsewhere counts nothing and says nothing');
-  const w = countWords(); assert.equal(w.yes.length, 3); for (const t of [w.line, w.open, w.title, w.why, ...w.yes, w.no, w.on, w.off, w.asked, w.stop, w.again]) assert.ok(t.length > 3);
+  const w = countWords(); assert.equal(w.yes.length, 3); for (const t of [w.line, w.open, w.terms, w.title, w.why, ...w.yes, w.no, w.on, w.off, w.asked, w.stop, w.again]) assert.ok(t.length > 3);
   assert.match(w.no, /IP/); assert.match(w.no, /คุกกี้|cookie/);
   const src = readFileSync(new URL('count.js', SHELL), 'utf8') + readFileSync(new URL('tally.js', SHELL), 'utf8');
   assert.doesNotMatch(src, /document\.cookie|userAgent|randomUUID|getRandomValues|Math\.random/); assert.equal((src.match(/sendBeacon\(/g) || []).length, 1, 'one place sends');
@@ -2769,4 +2779,37 @@ test('public files say in short what was asked for: none quotes the owner, in hi
     for (const x of [CUE, SPOKEN, FIELD]) if (x.test(text)) found.push(rel + e.name);
   } };
   walk(root, ''); assert.deepEqual(found, [], 'write what was asked for in short, without quotation marks');
+});
+
+test('a register in parts: the country at once, the exact points and the sources of a province when it is looked into (0.14.0)', async () => {
+  const made = () => ({rows: [{id: 'a', latitude: 13.75, name: 'A'}, {id: 'b', latitude: 18.8, name: 'B'}, {id: 'c', latitude: 13.8, name: 'C'}], cols: {key: [1, 2, 3]}, list: [['x', null, 100.5], ['y']],
+    parts: {v: PARTS_VERSION, key: 'K', dir: 'parts/shops', of: {BKK: 0, 10: 0, CMI: 1}, box: {BKK: [100, 13, 101, 14], CMI: [98, 18, 99, 19]},
+      tables: [{at: 'rows', kind: 'objects', n: 3}, {at: 'cols', kind: 'cols', n: 3, late: {url: -1}}, {at: 'list', kind: 'lists', n: 2, fields: ['id', 'note', 'lon']}, {at: 'site', kind: 'keyed', n: 1}]}});
+  const files = {'data/parts/shops/0.json': {key: 'K', tables: [{i: [0, 2], c: {latitude: [13.74614, 13.8001], source: ['u', null]}}, {i: [0, 2], c: {url: [7, 9]}}, {i: [0, 1], c: {note: ['n', null], lon: [100.51234, null]}}, {i: [2], v: [{pts: [1]}]}]},
+    'data/parts/shops/1.json': {key: 'another release', tables: []}};
+  const json = made(), log = [], asked = [], read = async f => { asked.push(f); if (!files[f]) throw new Error('404'); return files[f]; };
+  const parts = openParts(json, {fetchJSON: read, onChange: rows => log.push(rows), onStale: () => log.push('stale'), onError: () => log.push('error')});
+  assert.deepEqual(json.cols.url, [-1, -1, -1], 'a field that comes later holds its place'); assert.deepEqual(json.site, {});
+  assert.equal(parts.whole, false); assert.equal(parts.has(['BKK']), false); assert.equal(parts.has([]), true); assert.equal(parts.has(['PKT', undefined, '']), true, 'a province the register does not hold is never waited for');
+  const both = parts.need(['BKK']), again = parts.need(['10']); assert.deepEqual(await Promise.all([both, again]), [true, true]); assert.equal(asked.length, 1, 'one part is asked for once, by its letters or its digits');
+  assert.deepEqual(log, [[[0, 2], [0, 2], [0, 1], [2]]], 'the page took it in before whoever asked goes on');
+  assert.deepEqual(json.rows[0], {id: 'a', latitude: 13.74614, name: 'A', source: 'u'}); assert.equal('source' in json.rows[2], false, 'what is not known is not a field'); assert.equal(json.rows[1].latitude, 18.8);
+  assert.deepEqual(json.cols.url, [7, -1, 9]); assert.deepEqual(json.list, [['x', 'n', 100.51234], ['y']], 'a short row stays short'); assert.deepEqual(json.site, {2: {pts: [1]}}); assert.equal(parts.has(['BKK', '10']), true);
+  assert.equal(await parts.need(['CMI']), false); assert.equal(log.at(-1), 'stale', 'a part of another release is not mixed in'); assert.equal(parts.has(['CMI']), true, 'what cannot be had now is not waited for'); assert.equal(asked.length, 2);
+  assert.deepEqual(parts.within([100.5, 13.5, 100.6, 13.6]), ['BKK']); assert.deepEqual(parts.near([[98.98, 19.03], [null, 1]]), ['CMI'], 'what stands just over the line is read too');
+  const whole = openParts({rows: []}, {fetchJSON: () => assert.fail('a whole file asks for nothing')}); assert.equal(whole.whole, true); assert.equal(whole.has(['BKK']), true); assert.equal(await whole.need(['BKK']), true); assert.equal(await whole.needAll(), true);
+  const missing = openParts(made(), {fetchJSON: async () => { throw new Error('gone'); }, onError: () => log.push('error')}); assert.equal(await missing.need(['BKK']), false); assert.equal(log.at(-1), 'error'); assert.equal(missing.has(['BKK']), true);
+  const two = allParts([openParts(made(), {fetchJSON: read})]); two.add(openParts(made(), {fetchJSON: read})); assert.equal(two.has(['BKK']), false); assert.equal(await two.need(['BKK']), true); assert.equal(two.has(['BKK']), true); assert.equal(two.whole, false);
+  const rows = [{id: 1, a: 1, b: 2}, {id: 2, a: 1}], first = rows[0]; refill(rows, [{id: 1, a: 9, b: 9}], ['a']); assert.equal(rows[0], first); assert.deepEqual(rows, [{id: 1, a: 9, b: 2}, {id: 2, a: 1}]);
+  let turned = 0; const kept = {}, win = {sessionStorage: {getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; }}, location: {reload: () => { turned++; }}}; assert.equal(startAgain(win), true); assert.equal(startAgain(win), false); assert.equal(turned, 1, 'once, never in a circle');
+  const on = {}, once = {}, moves = [], map = {zoom: EXACT_ZOOM - 1, isMoving: () => false, getZoom() { return this.zoom; }, getBounds: () => ({getWest: () => 100.4, getSouth: () => 13.6, getEast: () => 100.6, getNorth: () => 13.8}), on: (e, f) => { on[e] = f; }, once: (e, f) => { once[e] = f; }};
+  const seen = openParts(made(), {fetchJSON: async f => { moves.push(f); return files[f]; }}); seen.follow(map); once.idle(); await new Promise(r => setTimeout(r, 260)); assert.equal(moves.length, 0, 'far away a kilometre is not seen');
+  map.zoom = EXACT_ZOOM; on.moveend(); await new Promise(r => setTimeout(r, 260)); assert.deepEqual(moves, ['data/parts/shops/0.json']); assert.equal(mergePart(made(), {tables: []}).length, 0);
+});
+
+test('a page whose register arrives in parts opens a place on its exact point, follows its map, and says when a part is missing (0.14.0)', () => {
+  const page = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8'); if (!/from '\.\/shell\/parts\.js'/.test(page)) return;
+  for (const [cue, what] of [[/openParts\(/, 'opens the parts of its file'], [/parts\.follow\(state\.map\)/, 'reads what the map shows'], [/if \(waitFor\(|&& waitFor\(|\|\| waitFor\(/, 'waits for the place that opens'],
+    [/setAttribute\('aria-busy', 'true'\)/, 'says that it is reading'], [/^\s*'parts': \[/m, 'has words for a part that did not come'], [/onError: e => \{ partial\('parts'\)/, 'says so on the page'], [/state\.started/, 'takes nothing in before it has begun']]) assert.match(page, cue, `the page ${what}`);
+  if (/createSubareaStore\(|createSubLevel\(/.test(page)) assert.match(page, /fetchJSON: outlineJSON/, 'subdistricts are counted on exact points');
 });
