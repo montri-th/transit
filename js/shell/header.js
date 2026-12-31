@@ -14,9 +14,11 @@
  *
  * Part of the shared CityMETER demo shell: edit it in every repository at once (js/shell/manifest.json).
  */
-import {DEMOS, GROUPS, demoUrl, hubUrl} from './datasets.js';
+import {DEMOS, GROUPS, demoUrl, hubUrl, currentDemo} from './datasets.js';
 import {parseAt} from './area-path.js';
 import {LANG, languagesOf, languageHref} from './i18n.js';
+import {installShare} from './share.js';
+import {installKeep} from './keep.js';
 
 export const PHONE_QUERY = '(max-width: 760px) and (orientation: portrait)';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -43,12 +45,7 @@ export function hubHref(search = '', lang = 'th') {
   return at ? `${hubUrl(lang)}?at=${encodeURIComponent(at).replace(/%2F/gi, '/')}` : hubUrl(lang);
 }
 
-/** The demo this page belongs to, by its path (/hotel/…), or null. The longest matching path wins, so a demo kept
- * inside another repository (/factory/industrialestate/ on GitHub Pages) is never taken for its host (0.5.4). */
-export const currentDemo = (pathname = '') => DEMOS
-  .flatMap(d => [d.path, d.pages].filter(Boolean).map(path => ({d, path})))
-  .filter(({path}) => pathname === `/${path}` || pathname.startsWith(`/${path}/`))
-  .sort((a, b) => b.path.length - a.path.length)[0]?.d || null;
+export {currentDemo};
 
 /** Pure: the list for this page. place = the area the page shows (only when the address names one). */
 export function pickerList({pathname = '', search = '', place = '', lang = 'th'} = {}) {
@@ -82,8 +79,7 @@ export function languageLink(pathname = '/', search = '', lang = 'th') {
  * Bring the language link up to date, writing only what changed; returns the number of writes (0.6.5). The link is
  * refreshed as the pointer reaches it and as it is pressed, so that it follows every change of the address; Safari
  * replaces a text node even when its text stays the same, and a click whose press landed on a text node that is gone by
- * the release is never delivered (WebKit bug 252810), so EN could not be clicked in Safari (owner 2026-11-27 08:23,
- * VERBATIM “EN บนเวบผมคลิกไม่ได้”; 08:47 “citymeter.pages.dev ใน Safari”). The words are written once, when they change.
+ * the release is never delivered (WebKit bug 252810), so EN could not be clicked in Safari. The words are written once, when they change.
  */
 export function updateLanguageLink(el, link) {
   if (!el || !link) return 0;
@@ -180,5 +176,7 @@ export function installHeader({doc = document, win = window} = {}) {
   }
   placeLanguage();
   phone?.addEventListener?.('change', placeLanguage);
+  // The share button, the places kept and the invitation under the answer (0.11.0): the page works the same without them.
+  try { installKeep({doc, win, share: installShare({doc, win})}); } catch (e) { win.console?.warn?.('Share and keep unavailable', e); }
   return {open, close, button, menu};
 }

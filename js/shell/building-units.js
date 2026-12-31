@@ -1,6 +1,6 @@
 /**
- * Which buildings the map draws in each area (owner 2026-11-01, point 3: “ใช้เกณฑ์ 15% … ได้”, “กรุงเทพฯ ใช้เขต
- * เป็นหน่วย … ได้”).
+ * Which buildings the map draws in each area (the owner's decision of 2026-11-01: a threshold of
+ * 15%, and the district as the unit in Bangkok).
  *
  * data/building-units/index.json (meta, rule, per-province summary) and data/building-units/{PROV}.json
  * (written by the demo's scripts/build-building-units.py or scripts/adapt-building-units.py): one record per อปท.
@@ -30,6 +30,25 @@ const TILE_TYPES = new Set(['MUNICIPALITY', 'SUBDISTRICT']);
 export function cmTileUrl({z, x, y}, tileUnit, tileType) {
   if (!tileUnit?.id || !TILE_TYPES.has(tileType)) return '';
   return `${CM_TILE_API}${z}/${x}/${y}?inTileType=${tileType}&inTileId=${encodeURIComponent(tileUnit.id)}&version=${CM_VERSION}`;
+}
+
+/** How long a picture waits for CityMETER's buildings before it is drawn without them, and when one ask is given up (ms). */
+export const CM_WAIT_MS = 2500, CM_GIVE_UP_MS = 30000;
+/** The options of one ask of a building tile: a service that does not answer is given up, so that it can be asked again. */
+export const askWithin = (ms = CM_GIVE_UP_MS) => (typeof AbortSignal === 'function' && typeof AbortSignal.timeout === 'function' ? {signal: AbortSignal.timeout(ms)} : undefined);
+/**
+ * What has come of some asks in time: {got, late, rest}. got: one value per ask, null for one that failed or is still on its
+ * way; late: how many are on their way; rest: a promise of whether more has come since. The map does not wait for the last of
+ * them: it draws what is there (OpenStreetMap's buildings where CityMETER's are missing) and once more when the rest is.
+ */
+export async function inTime(asks, ms = CM_WAIT_MS) {
+  const now = asks.map(() => null);
+  let open = asks.length, timer = 0;
+  const all = Promise.all(asks.map((ask, i) => Promise.resolve(ask).then(v => { now[i] = v ?? null; }, () => {}).then(() => { open--; })));
+  await (open ? Promise.race([all, new Promise(resolve => { timer = setTimeout(resolve, ms); })]) : all);
+  clearTimeout(timer);
+  const got = [...now];
+  return {got, late: open, rest: all.then(() => now.some((v, i) => v && !got[i]))};
 }
 
 const isBox = b => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) && b[0] <= b[2] && b[1] <= b[3];

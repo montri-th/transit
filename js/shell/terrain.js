@@ -1,6 +1,6 @@
 /**
- * Terrain context where the land shapes a site (Hotel, owner 2026-11-01, point 2: “โรงแรมประเภทรีสอร์ท จะ
- * sensitive กับวิวสวยไม่สวย การอยู่ติดทะเล อยู่บนเนินเขา ที่สูง หุบเขา ในป่า … แค่พอดูออกว่าภูมิประเทศที่ตั้งอยู่เป็นอย่างไร”).
+ * Terrain context where the land shapes a site (Hotel, at the owner's request of 2026-11-01: a resort sells
+ * its view, so a reader should see whether it stands by the sea, on a hill, in a valley or in a forest).
  * Every demo on the shell reads its own items the same way: on a hill, in a valley, by the sea.
  *
  * Terrain mode switches on by itself at site scale only where the land has relief: 3D view on, not a building or an
@@ -118,7 +118,7 @@ export function factsFrom({at, ring500 = [], ring250 = []}, {seaBand = null, tre
 }
 
 /**
- * Short icon chips for a card or the panel (owner 2026-11-01: icons instead of long text). Each chip:
+ * Short icon chips for a card or the panel (icons instead of long text). Each chip:
  * {kind: pictogram role, text, title}. Unknown facts are left out, never shown as 0. `subject` names what the point
  * is in the sea tooltip (“จุดของที่พักอยู่บนพื้นน้ำทะเลในแผนที่”); without it the tooltip says “จุดอยู่บน…”.
  */
@@ -205,8 +205,8 @@ export function siteRelief(lon, lat, {halfM = 1000} = {}) {
 /**
  * Mount terrain mode on a map (after style.load). options.colors: {shadow, highlight, accent}; options.onChange(active);
  * options.onLoaded() once the DEM under the view has loaded; options.site() → [lon, lat] of a building or item being
- * looked at, or null: then the relief round that point decides (siteRelief, ±1 km; owner 2026-11-01: “อยากให้เห็น
- * อาคารบนภูมิประเทศ”) — the building camera's view is too close, and its pitched bounds too far, to read the land.
+ * looked at, or null: then the relief round that point decides (siteRelief, ±1 km; the building is
+ * seen on its land) — the building camera's view is too close, and its pitched bounds too far, to read the land.
  * options.pool (shell 0.6.0): the most terrain textures the map may keep (js/shell/maplibre-guard.js#capTerrainPool);
  * a phone gets a smaller pool than MapLibre's 30.
  * Returns {setEnabled(on3d), evaluate(), active(), retheme(colors), dispose()}.

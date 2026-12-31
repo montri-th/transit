@@ -22,7 +22,7 @@
  * Part of the shared CityMETER demo shell: edit it in every repository at once (js/shell/manifest.json).
  */
 import {lonLatToTile, tileToLonLat, parseVectorTile, tilesForBBox} from './mvt.js';
-import {createBuildingUnitStore, cmTileUrl, CM_SOURCE_LAYER} from './building-units.js';
+import {createBuildingUnitStore, cmTileUrl, askWithin, CM_SOURCE_LAYER, CM_WAIT_MS} from './building-units.js';
 
 /** Where CityMETER · Shopping Center publishes its data, from the page of a sibling demo. */
 export const CAMPUS_BASE = '../shoppingcenter/data/';
@@ -54,7 +54,7 @@ export function createCmTileLoader({fetchImpl = (...a) => fetch(...a), max = 96}
     const task = (async () => {
       const url = cmTileUrl(request.tile, request.tileUnit, request.tileType);
       if (!url) throw new Error('no CityMETER tile url');
-      const r = await fetchImpl(url);
+      const r = await fetchImpl(url, askWithin());
       if (!r.ok) throw new Error(`CityMETER tile ${key} ${r.status}`);
       const buf = await r.arrayBuffer();
       return buf.byteLength ? parseVectorTile(buf).layers[CM_SOURCE_LAYER] || {extent: 4096, features: []} : {extent: 4096, features: []};
@@ -1136,6 +1136,7 @@ export function buildingWords(state, {lang = 'th', unit = '', listed = ''} = {})
  *   anchorOf(id)  [lon, lat, roof height in metres] in the building, for the marker (js/shell/camera.js#projectPoint takes
  *                 the three), or null; the record keeps its own point
  *   features()    what is drawn, for the page's camera and x-ray; rings(): the cores its grey layers leave out
+ * `layerId`: the name of its layer and source, for a page that keeps two of them (js/shell/lit-places.js).
  * `onChange({features, byPlace})`: the drawn set or a place's state changed; not called back from the page's own update().
  * `onSelect({placeIds, rowIds, feature, event})`: a press on a drawn building.
  * `modelMaxM`: a modelled height above this is not believed (0.9.0: between towers the model gives a temple hall their
@@ -1143,11 +1144,12 @@ export function buildingWords(state, {lang = 'th', unit = '', listed = ''} = {})
  * of the footprint (scene.js modelHeight). Neither height is said to be known; a height the map states stays as it is.
  */
 export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourceId = 'openmaptiles', beforeId = undefined, colors = () => ({}), reachM = PLACE_REACH_M,
-  locateSites = true, layer = true, scene = null, modelMaxM = scene?.place.modelMaxM ?? null, onChange = null, onSelect = null, onError = () => {}, loadTile = createCmTileLoader()} = {}) {
+  locateSites = true, layer = true, layerId = PLACE_LAYER, scene = null, modelMaxM = scene?.place.modelMaxM ?? null, onChange = null, onSelect = null, onError = () => {}, loadTile = createCmTileLoader(), waitMs = CM_WAIT_MS} = {}) {
+  const groundId = layerId === PLACE_LAYER ? PLACE_GROUND_LAYER : `${layerId}-ground`;
   let places = [], hosts = [], drawn = [], sites = null, sitesTask = null, timer = 0, disposed = false, busy = false, drawnSign = '', stateSign = '';
   const answers = new Map();                        // what was asked (`askOf`) → {how, parts, …, done}
   const osmTiles = new Map(), cmTiles = new Map();  // tile → its parts; a CityMETER tile that failed: null, asked again after the next move
-  const cmLoading = new Set(), cmIndexes = new Map();
+  const cmLoading = new Map(), cmIndexes = new Map();   // a CityMETER tile on its way → when it was asked for
   const units = createBuildingUnitStore({base: `${base}building-units/`, fetchJSON, onLoad: () => { for (const p of places) if (!p.province && answers.has(p.ask)) Object.assign(answers.get(p.ask), {done: false, state: null}); schedule(); }, onError: () => schedule()});
 
   const believed = a => {
@@ -1164,10 +1166,10 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
   const empty = {type: 'FeatureCollection', features: []}, before = beforeId && map.getLayer(beforeId) ? beforeId : undefined;
   const ink = () => { const c = colors() || {}; return {fill: c.fill || '#347DA8', near: c.near || c.fill || '#176B82'}; };
   const fillOf = fill => ['coalesce', ['get', 'color'], fill];
-  if (layer) map.addSource(PLACE_LAYER, {type: 'geojson', data: empty, maxzoom: GEOJSON_MAXZOOM});
-  if (layer) map.addLayer({id: PLACE_GROUND_LAYER, type: 'line', source: PLACE_LAYER, minzoom: CAMPUS_MIN_ZOOM, filter: ['==', ['get', 'render_as'], 'ground'],
+  if (layer) map.addSource(layerId, {type: 'geojson', data: empty, maxzoom: GEOJSON_MAXZOOM});
+  if (layer) map.addLayer({id: groundId, type: 'line', source: layerId, minzoom: CAMPUS_MIN_ZOOM, filter: ['==', ['get', 'render_as'], 'ground'],
     paint: {'line-color': ink().near, 'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.5, 17, 2.5, 20, 4]}}, before);
-  if (layer) map.addLayer({id: PLACE_LAYER, type: 'fill-extrusion', source: PLACE_LAYER, minzoom: CAMPUS_MIN_ZOOM, filter: ['==', ['get', 'render_as'], 'extrusion'],
+  if (layer) map.addLayer({id: layerId, type: 'fill-extrusion', source: layerId, minzoom: CAMPUS_MIN_ZOOM, filter: ['==', ['get', 'render_as'], 'extrusion'],
     paint: {'fill-extrusion-color': fillOf(ink().fill), 'fill-extrusion-base': ['get', 'display_base_m'], 'fill-extrusion-height': ['get', 'display_height_m'],
       'fill-extrusion-opacity': scene ? scene.place.opacity : 1, 'fill-extrusion-vertical-gradient': true}}, before);
   /**
@@ -1201,17 +1203,23 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
     if (!pass.osm.has(name)) pass.osm.set(name, indexParts(have.flatMap(k => osmTiles.get(k))));
     return {index: pass.osm.get(name), read: have.length === keys.length};
   }
-  /** CityMETER's buildings for some requests: {index, failed}, or null while a tile is on its way (it is asked for). */
+  /**
+   * CityMETER's buildings for some requests: {index, failed}, or null while a tile is on its way (it is asked for). One that is
+   * late (`waitMs`) counts as failed for now: the place stands on the basemap's building meanwhile and is looked at again when
+   * the tile has come.
+   */
   function cmOf(requests, pass) {
     const waiting = requests.filter(q => !cmTiles.has(q.key));
     for (const q of requests) pass.used.add(q.key);
     for (const q of waiting) {
       if (cmLoading.has(q.key)) continue;
-      cmLoading.add(q.key);
+      cmLoading.set(q.key, Date.now());
+      const late = setTimeout(schedule, waitMs + 20);
+      late?.unref?.();
       Promise.resolve().then(() => loadTile(q)).then(layer => { cmTiles.set(q.key, cmParts(layer, q.tile)); }, e => { cmTiles.set(q.key, null); onError(e); })
-        .finally(() => { cmLoading.delete(q.key); schedule(); });
+        .finally(() => { clearTimeout(late); cmLoading.delete(q.key); schedule(); });
     }
-    if (waiting.length) return null;
+    if (waiting.some(q => Date.now() - cmLoading.get(q.key) < waitMs)) return null;
     const name = requests.map(q => q.key).join(), failed = requests.some(q => !cmTiles.get(q.key));
     if (failed) cmIndexes.delete(name);
     if (!cmIndexes.has(name)) {
@@ -1226,8 +1234,8 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
 
   /* one place */
 
-  /** The building at a point: undefined while a tile it needs is not in hand, null when there is none, else the match. */
-  function at(point, pass, {main = true, reach = 0, exclude = null} = {}) {
+  /** The building at a point: undefined while a tile it needs is not in hand, null when there is none, else the match. `said.failed`: nothing was found and CityMETER's tiles could not be read. */
+  function at(point, pass, {main = true, reach = 0, exclude = null, said = null} = {}) {
     const edgeM = Math.max(reach, PIN_TOLERANCE_M + 2), zone = units.zoneAt(point), cm = zone ? cmOf(cmRequestsFor(point, zone, {edgeM}), pass) : null;
     if (zone && !cm) return undefined;
     let keys = pointTiles(point, {edgeM}).map(tileKey), osm = osmOf(keys, pass);
@@ -1237,7 +1245,7 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
     let match = find();
     // Nothing found, or only in CityMETER's tiles: said once the basemap's own tile was read, for its footprints go first.
     if (!osm.read && (!match || match.source === 'cm')) return undefined;
-    if (!match) return cm?.failed ? undefined : null;
+    if (!match) { if (!cm?.failed) return null; if (said) said.failed = true; return undefined; }
     // A building cut by a tile edge: look again with the tiles its pieces reach into.
     let cut = false;
     for (let round = 0; round < 3; round++) {
@@ -1277,7 +1285,7 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
       if (parts.length) return {how: 'listed', parts, of: p.points.length, done: !partial};
       if (partial) return null;
     }
-    const at0 = at([p.lon, p.lat], pass), own = at0 ? at0.parts.map(part => { const q = {...part, point: 0}; sourcePartOf.set(q, sourcePartOf.get(part) || part); return q; }) : [];
+    const said = {}, at0 = at([p.lon, p.lat], pass, {said}), own = at0 ? at0.parts.map(part => { const q = {...part, point: 0}; sourcePartOf.set(q, sourcePartOf.get(part) || part); return q; }) : [];
     const siteId = p.siteId || (locateSites ? (p.rings || []).map(r => siteInRing(r, sites)).find(Boolean) || own.map(part => siteInRing(part.outer, sites)).find(Boolean) || '' : '');
     const site = siteId ? sites?.get(siteId) : null;
     if (site) {
@@ -1287,7 +1295,8 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
       if (partial) return null;
     }
     if (at0) return {how: 'inside', parts: own, of: 1, done: !at0.partial};
-    if (at0 === undefined) return null;
+    // CityMETER's service did not answer: the likely building of the basemap is said meanwhile, and asked for again after the next move.
+    if (at0 === undefined && !said.failed) return null;
     const near = p.reachM > 0 ? at([p.lon, p.lat], pass, {reach: p.reachM, exclude: p.exclude}) : null;
     if (near === undefined) return null;
     return near ? {how: 'nearest', parts: near.parts.map(part => ({...part, point: 0})), distanceM: near.distanceM, of: 1, done: !near.partial} : {how: 'none', parts: [], of: 0, done: true};
@@ -1352,7 +1361,7 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
     const states = places.map(p => { const a = answers.get(p.ask); return `${p.id}:${a ? `${a.how}:${a.parts.length}:${a.done}` : ''}`; }).join('|');
     const redraw = sign !== drawnSign, told = redraw || states !== stateSign;
     drawnSign = sign; stateSign = states;
-    if (redraw) { drawn = next.map(x => x.feature); map.getSource(PLACE_LAYER)?.setData({type: 'FeatureCollection', features: [...groundOf(drawn), ...drawn.map(({_ring, ...f}) => f)]}); }
+    if (redraw) { drawn = next.map(x => x.feature); map.getSource(layerId)?.setData({type: 'FeatureCollection', features: [...groundOf(drawn), ...drawn.map(({_ring, ...f}) => f)]}); }
     if (told && !busy && typeof onChange === 'function') onChange({features: drawn.slice(), byPlace: new Map(places.map(p => [p.id, stateOf(p.id)]).filter(([, s]) => s))});
   }
 
@@ -1400,7 +1409,7 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
       });
     }
     const c = ink();
-    if (map.getLayer(PLACE_LAYER)) { map.setPaintProperty(PLACE_LAYER, 'fill-extrusion-color', fillOf(c.fill)); map.setPaintProperty(PLACE_GROUND_LAYER, 'line-color', c.near); }
+    if (map.getLayer(layerId)) { map.setPaintProperty(layerId, 'fill-extrusion-color', fillOf(c.fill)); map.setPaintProperty(groundId, 'line-color', c.near); }
     busy = true;
     try { draw(); } finally { busy = false; }
     check();
@@ -1417,15 +1426,15 @@ export function installPlaceBuildings(map, {fetchJSON, base = CAMPUS_BASE, sourc
   const rezoom = () => { if (scene && !disposed) draw(); };
   map.on('zoomend', rezoom);
   if (typeof onSelect !== 'function' || !layer) onSelect = null;
-  if (onSelect) { map.on('click', PLACE_LAYER, press); map.on('mouseenter', PLACE_LAYER, over); map.on('mouseleave', PLACE_LAYER, out); }
+  if (onSelect) { map.on('click', layerId, press); map.on('mouseenter', layerId, over); map.on('mouseleave', layerId, out); }
   function dispose() {
     if (disposed) return;
     disposed = true;
     clearTimeout(timer);
     map.off('idle', schedule); map.off('moveend', moved); map.off('zoomend', rezoom);
-    if (onSelect) { map.off('click', PLACE_LAYER, press); map.off('mouseenter', PLACE_LAYER, over); map.off('mouseleave', PLACE_LAYER, out); }
+    if (onSelect) { map.off('click', layerId, press); map.off('mouseenter', layerId, over); map.off('mouseleave', layerId, out); }
     places = []; drawn = [];
-    try { for (const id of [PLACE_LAYER, PLACE_GROUND_LAYER]) if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(PLACE_LAYER)) map.removeSource(PLACE_LAYER); } catch { /* the style is already gone */ }
+    try { for (const id of [layerId, groundId]) if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(layerId)) map.removeSource(layerId); } catch { /* the style is already gone */ }
   }
   return {update, stateOf, anchorOf, dispose, recompute, features: () => drawn.slice(), rings: () => drawn.map(f => f._ring)};
 }

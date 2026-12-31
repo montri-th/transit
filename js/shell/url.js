@@ -1,12 +1,12 @@
 /**
  * citymeter-shell · the address of a view.
  *
- * One grammar for every CityMETER demo, equal to production (demo-platform-review §5.2, owner 2026-11-08 “ทำงาน ตาม
- * demo platform review ระยะถัดไปต่อเลยครับ”):
+ * One grammar for every CityMETER demo, equal to production (demo-platform-review §5.2):
  *   d       dataset — the production `?d=` code (a dataset with no code in the registry yet writes none, 0.4.3)
  *   at      area — the production path after /v3/citymeter/ (js/shell/area-path.js)
  *   e       the thing open — `<kind>:<id>`, split at the first colon; the id is the registry's stable key, verbatim
  *   n       network — `<kind>:<id>` (brand | company | operator | line)
+ *   z       a neighbourhood of this kind of business, open over the view (0.11.0; js/shell/zones.js)
  *   m       measure · f.<name> filters · focus · view · v3d · cam · lang
  *   t       the period on view (0.7.0): `yyyy` or `yyyy-mm` in the Christian era, never the Buddhist era; production
  *           reads ?y= and ?m= (m=0 the whole year), the demos keep `m` for the measure. An invalid value is dropped
@@ -20,6 +20,10 @@
  * A zone a dataset defines itself (an analytical ย่าน that is not a production area) stays a filter, `f.<name>`, but
  * opening it adds a browser history entry like `at` (`levelFilters`, 0.4.2).
  *
+ * `openAddress` opens another view of the page by its address, the way back and forward do, and `onAddress` tells the parts
+ * of the page that live beside the demo's own code (the search list, the share button, the next step) that the address
+ * changed (0.11.0).
+ *
  * Part of the shared CityMETER demo shell: edit it in every repository at once (js/shell/manifest.json).
  */
 import {parseAt, formatAt, clampAt} from './area-path.js';
@@ -27,8 +31,10 @@ import {parseAt, formatAt, clampAt} from './area-path.js';
 /** Keys whose change adds a browser history entry. */
 export const LEVEL_KEYS = Object.freeze(['d', 'at', 'e', 'n']);
 /** Keys of the shared grammar (filters are `f.<name>`). */
-export const SHARED_KEYS = Object.freeze(['d', 'at', 'e', 'n', 'part', 'm', 't', 'focus', 'cmp', 'view', 'v3d', 'cam', 'camx', 'lang']);
-const HEAD = ['d', 'at', 'e', 'n', 'part', 'm', 't'];
+export const SHARED_KEYS = Object.freeze(['d', 'at', 'e', 'n', 'z', 'part', 'm', 't', 'focus', 'cmp', 'view', 'v3d', 'cam', 'camx', 'lang']);
+/** Keys that lie over a view: `z`, an open neighbourhood of a business (0.11.0). They stay while the area, the place and the network do. */
+export const BESIDE_KEYS = Object.freeze(['z']);
+const HEAD = ['d', 'at', 'e', 'n', 'z', 'part', 'm', 't'];
 const TAIL = ['focus', 'cmp', 'view', 'v3d', 'cam', 'camx', 'lang'];
 const SHARED = new Set(SHARED_KEYS);
 const KIND = /^[a-z][a-z0-9-]*$/;
@@ -181,7 +187,31 @@ export function createCodec(config) {
     return {own, legacy};
   }
 
-  return {encode, decode, dataset: config.dataset, levelKeys};
+  return {encode, decode, dataset: config.dataset, levelKeys, levels};
+}
+
+/* ---- the address of this page, for the parts that live beside the demo's own code (0.11.0) ---- */
+const listeners = new Set();
+let page = null;
+function tell() { for (const fn of [...listeners]) { try { fn(); } catch (e) { globalThis.console?.warn?.('Address listener', e); } } }
+/** Call `fn` whenever the page has written its address, or the browser went back or forward. → a function that stops it. */
+export function onAddress(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+/** The area levels this page opens, e.g. ['P', 'D', 'S']. */
+export const pageLevels = () => page?.levels || [];
+/** Has the page written its first address? Before that the address is the one it was opened with. */
+export const pageStarted = () => Boolean(page?.started);
+/** Open the view an address of the shared grammar names (`at=BKK&n=brand:uniqlo`): a step of the browser's history. → false when the page has no address of its own yet. */
+export const openAddress = query => (page ? page.open(query) : false);
+/** Open something over the view (`z`), or close it with ''; a step of the browser's history, so the back button closes it. */
+export function setBeside(key, value, win = globalThis) {
+  const q = new URLSearchParams(win.location.search);
+  if ((q.get(key) || '') === (value || '')) return false;
+  if (value) q.set(key, value); else q.delete(key);
+  const text = serialize(q);
+  page?.step(text);
+  win.history.pushState({citymeterShell: 1, depth: page?.depth || 0}, '', `${win.location.pathname}${text ? `?${text}` : ''}${win.location.hash || ''}`);
+  tell();
+  return true;
 }
 
 /**
@@ -190,6 +220,7 @@ export function createCodec(config) {
  *   commit(own)       write them: a change of d / at / e / n (or of a codec's levelKeys) pushes a history entry,
  *                     anything else replaces;
  *                     the first commit after load always replaces (it rewrites an old link in the new grammar)
+ *   open(query)       show the view another address names, as if the reader had followed a link to it: a new history entry
  *   canGoBack()       an earlier entry of this page exists (the panel's back button can use the browser's)
  * onPop(own) runs on the browser's back and forward buttons with the restored parameters. `lang` is kept as is.
  */
@@ -206,6 +237,7 @@ export function createNavigator(codec, {onPop = null, win = globalThis} = {}) {
     const next = codec.encode(own);
     const current = new URLSearchParams(win.location.search);
     if (current.get('lang') && !next.has('lang')) next.set('lang', current.get('lang'));
+    if (['at', 'e', 'n', ...(codec.levelKeys || [])].every(k => (current.get(k) || '') === (next.get(k) || ''))) for (const k of BESIDE_KEYS) if (current.get(k) && !next.has(k)) next.set(k, current.get(k));
     const text = serialize(next);
     if (started && text === query()) return false;
     const prev = new URLSearchParams(started ? last : query());
@@ -215,7 +247,26 @@ export function createNavigator(codec, {onPop = null, win = globalThis} = {}) {
     else win.history.replaceState({citymeterShell: 1, depth}, '', url);
     started = true;
     last = text;
+    tell();
     return level;
+  }
+
+  function open(address) {
+    if (!onPop) return false;
+    const params = new URLSearchParams(String(address || '').replace(/^\?/, ''));
+    const lang = new URLSearchParams(win.location.search).get('lang');
+    if (codec.dataset && !params.has('d')) params.set('d', codec.dataset);
+    if (lang && !params.has('lang')) params.set('lang', lang);
+    const text = serialize(params);
+    if (text !== query()) {
+      depth += 1;
+      win.history.pushState({citymeterShell: 1, depth}, '', `${win.location.pathname}${text ? `?${text}` : ''}${win.location.hash || ''}`);
+    }
+    last = text;
+    started = true;
+    onPop(read());
+    tell();
+    return true;
   }
 
   if (typeof win.addEventListener === 'function') {
@@ -224,8 +275,11 @@ export function createNavigator(codec, {onPop = null, win = globalThis} = {}) {
       last = query();
       started = true;
       if (onPop) onPop(read());
+      tell();
     });
   }
 
-  return {read, commit, canGoBack: () => depth > 0, back: () => win.history.back(), get depth() { return depth; }};
+  const own = {read, commit, open, step(text) { depth += 1; last = text; started = true; }, levels: codec.levels || [], canGoBack: () => depth > 0, back: () => win.history.back(), get depth() { return depth; }, get started() { return started; }};
+  if (win === globalThis || typeof document === 'undefined') page = own;
+  return own;
 }

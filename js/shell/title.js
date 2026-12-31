@@ -18,12 +18,22 @@ function graphemes(text) {
   catch { return Array.from(text); }
 }
 
+/** What lies over the view and names it (0.11.0: an open business neighbourhood, js/shell/zones.js); '' gives the page its own title back. */
+let over = '', own = null;
+export function setTitleOver(text) { over = String(text || ''); if (typeof document !== 'undefined') { if (over) own ??= document.title; document.title = over ? pageTitle(over) : own ?? document.title; if (!over) own = null; } }
+
 /** `[page] · CityMETER`, ≤ 60 characters. An empty page gives the product name alone. */
-export function pageTitle(page, {product = PRODUCT, max = TITLE_MAX} = {}) {
+export function pageTitle(page, {product = PRODUCT, max = TITLE_MAX, final = false} = {}) {
+  if (over && page !== over && !final) { own = pageOf(page, product, max, final); page = over; }
+  return pageOf(page, product, max, final);
+}
+/** On an English page a Thai title is cut only once it is in English (js/shell/i18n.js, `final`): half a name is nobody's name. */
+const waits = text => typeof document !== 'undefined' && document.documentElement?.lang === 'en' && /[\u0E01-\u0E4E]/.test(text);
+function pageOf(page, product, max, final = false) {
   const tail = `${SEPARATOR}${product}`;
   const clean = String(page ?? '').replace(/\s+/g, ' ').trim();
   if (!clean) return product;
-  if (clean.length + tail.length <= max) return clean + tail;
+  if (clean.length + tail.length <= max || (!final && waits(clean))) return clean + tail;
   const room = max - tail.length - 1; // one for "…"
   let cut = '';
   for (const g of graphemes(clean)) {

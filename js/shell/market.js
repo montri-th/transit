@@ -6,6 +6,9 @@
  */
 import {LANG} from './i18n.js';
 import {DEMOS, demoUrl} from './datasets.js';
+import {decodeHomes, homesPath, peopleWithin, peopleAtPlaces, roundPeople} from './residents.js';
+import {createBrief} from './brief.js';
+import {createZones} from './zones.js';
 import {numberText, compactText, unitFor, periodLabel, dateLabel, direction, directionLabel, partsOf, trendFromPack, chipsOf, isMeasured, TREND_SCHEMA} from './trend.js';
 
 export const MARKET_SCHEMA = 'citymeter-market/1';
@@ -204,7 +207,7 @@ export function brandsOf(own, n) {
   const list = (own?.brands || []).map(([name, v]) => ({name: String(name || '').trim(), n: v})).filter(b => b.name && b.n > 0).sort((a, b) => b.n - a.n), total = Math.max(n || 0, sum(list.map(b => b.n))), top = list.slice(0, 4);
   return list.length ? {top: top.map(b => ({...b, share: b.n / total})), others: list.length - top.length, rest: total - sum(top.map(b => b.n)), total} : null;
 }
-const setName = (index, id, L) => { const [d, k] = id.split('.'), x = index.datasets?.[d]; return L.of(k ? x?.kinds?.[k] : x); };
+const setName = (index, id, L) => { const [d, k] = id.split('.'), x = index.datasets?.[d]; return L.of(k ? x?.kinds?.[k] : x) || (d === 'resident' ? L('คนที่อาศัยอยู่ในอาคาร', 'Residents by building') : undefined); };
 export const nearOf = (rec, index, level, cfg) => (cfg?.near || []).filter(x => !x.mall && setName(index, x.id, wordsIn('en'))).slice(0, 8).map(x => {
   const n = countOf(rec, x.id), p = n > 0 ? percentileOf(scaleOf(index, level, `c:${x.id}`), n) : null;
   return {...x, n, state: n == null ? 'unknown' : !n ? 'none' : p != null && p < LIMITS.lower ? 'few' : 'here'};
@@ -519,14 +522,28 @@ function pointsOf(points, index, id, side = 'sets') {
 const BRINGS = {university: ['un', 'มหาวิทยาลัย', 'university', 'universities'], office: ['of', 'สำนักงาน', 'office', 'offices'], transit: ['tr', 'สถานีระบบราง', 'rail station', 'rail stations'], hospital: ['op', 'สถานพยาบาล', 'hospital', 'hospitals'], restaurant: ['re', 'ร้านอาหาร', 'restaurant', 'restaurants']};
 const aroundWord = (x, m) => (x.w > 0 ? groupWord({id: x.group, v: x.w}, m) : BRINGS[x.id] ? m.L(BRINGS[x.id][1], BRINGS[x.id][x.n > 1 ? 3 : 2]) : setName(m.index, x.id, m.L));
 const AROUND = [['school', 'st'], ['university'], ['factory', 'fw'], ['office'], ['hotel', 'rm'], ['hospital', 'bd'], ['transit'], ['restaurant']];
-export function pointModel({index, points, place, id, reach}) {
+/** People living within reach, and for each place of the kind on this page: against the other places of the kind in the province, counted the same way. */
+export function homesModel({homes, points, id, lon, lat, reach, same = 0, self = true}) {
+  const live = homes ? peopleWithin(homes, lon, lat, reach) : null;
+  if (live == null) return null;
+  const set = points.sets[id], enough = (set?.n || 0) >= 20, key = [id, 'homes', reach].join(), per = `${key},per`, step = stepIn(set?.n || 0);
+  if (enough && !points.memo.has(key)) {
+    const all = peopleAtPlaces(homes, set, reach, SAMPLE), ratio = [];
+    for (let i = 0; i < set.n; i += step) { const v = peopleWithin(homes, set.lon[i], set.lat[i], reach); if (v != null) ratio.push(v / (1 + within(set, set.lon[i], set.lat[i], reach, true, true).n)); }
+    points.memo.set(key, all).set(per, ratio.sort((a, b) => a - b));
+  }
+  const places = same + (self ? 1 : 0), each = places ? live / places : null;
+  return {n: live, say: roundPeople(live), p: enough ? rankIn(points.memo.get(key), live) : null, places, per: each == null ? null : roundPeople(each), perP: enough && each != null ? rankIn(points.memo.get(per), each) : null};
+}
+export function pointModel({index, points, place, id, reach, homes = null}) {
   const cfg = index.datasets[id], {lon, lat} = place, k = kx(lat), total = points.sets[id]?.n || 0, sum = (a, b) => ({n: a.n + b.n, w: a.w + b.w, top: Math.max(a.top, b.top), m: Math.min(a.m, b.m)}), far = (x, y) => Math.hypot((x - lon) * k, (y - lat) * M_DEG);
   // what is near: this province and, within 3 km of its line, the neighbours (`edge`); compared with what the places of this province have near them, counted the same way
   const read = (target, weight = false) => { const x = sum(within(points.sets[target], lon, lat, reach, target === id && place.self !== false), within(points.edge[target], lon, lat, reach)), v = weight ? x.w : x.n; return {...x, v, p: total >= 20 ? rankIn(atEveryPlace(points, id, target, reach, weight), v) : null}; };
   const near = (cfg.near || []).filter(x => !x.mall && pointsOf(points, index, x.id)?.n).slice(0, 8).map(x => { const r = sum(within(pointsOf(points, index, x.id), lon, lat, reach), within(pointsOf(points, index, x.id, 'edge'), lon, lat, reach)); return {...x, n: r.n, m: r.m, state: r.n ? 'here' : 'none'}; });
   const around = AROUND.filter(([t]) => t !== id && (points.sets[t] || points.edge[t])).map(([t, group]) => { const c = read(t), w = group && (points.sets[t] || points.edge[t]).w ? read(t, true) : null; return {id: t, group, n: c.n, m: c.m, w: w?.v || 0, top: w?.top || 0, p: (w || c).p}; });
   const menu = [points.sets, points.edge].map(x => x.restaurant).flatMap(R => (R?.w ? [...R.w].filter((v, i) => v && far(R.lon[i], R.lat[i]) <= reach) : [])), hoods = points.hoods.map(h => ({h, m: far(h[3], h[4])})).sort((a, b) => a.m - b.m), mine = place.hoodId && hoods.find(x => x.h[0] === place.hoodId), close = hoods[0];
-  return {rivals: read(id), near, around, none: !points.sets[id] && !points.edge[id], menu: menu.length ? {n: menu.length, upper: menu.filter(v => v >= 3).length} : null, hood: mine ? {...mine, inside: true} : close?.m <= Math.max(400, Math.sqrt((close.h[5] || 0) / Math.PI)) ? close : null,
+  const rivals = read(id);
+  return {rivals, homes: homesModel({homes, points, id, lon, lat, reach, same: rivals.n, self: place.self !== false}), near, around, none: !points.sets[id] && !points.edge[id], menu: menu.length ? {n: menu.length, upper: menu.filter(v => v >= 3).length} : null, hood: mine ? {...mine, inside: true} : close?.m <= Math.max(400, Math.sqrt((close.h[5] || 0) / Math.PI)) ? close : null,
     venue: (place.venueId && points.venues.find(v => v[0] === place.venueId)) || null, peers: Math.ceil(total / stepIn(total)), total};
 }
 const metres = (m, L) => (m < 5 ? L('ที่จุดเดียวกัน', 'at the same point') : m < 1000 ? `${Math.round(m / 10) * 10} ${L('ม.', 'm')}` : `${+(m / 1000).toFixed(1)} ${L('กม.', 'km')}`);
@@ -535,14 +552,14 @@ const others = ({L, num, unit, loose, self}, n) => (loose && !n ? L(`ยัง�
 const OTHER = {services: ['บริการ', 'Services'], other: ['อื่น ๆ', 'Other']};
 function aroundBlock(m) {
   const {point: p, id, L, lang, reach, index, num, unit, province, loose, registered} = m, r = p.rivals, d = metres(reach, L), far = x => (finite(x.m) ? `${L('ใกล้สุด', 'nearest')} ${metres(x.m, L)}` : ''), h = p.hood?.h;
-  const row = x => `<li>${ico(x.id)}<span class="mk-fig is-small"><b>${esc(num(x.w || x.n))}</b> ${esc(aroundWord(x, m))} <small>${esc(x.w ? L(`จาก ${num(x.n)} แห่ง`, `at ${num(x.n)} ${x.n > 1 ? 'places' : 'place'}`) : x.id === 'restaurant' && p.menu ? L(`ราคาเกิน 300 บาท ${num(p.menu.upper)} จาก ${num(p.menu.n)} ร้านที่มีราคา`, `${num(p.menu.upper)} of the ${num(p.menu.n)} with a price are over 300 baht`) : far(x))}</small></span>${x.p == null ? '' : level5(x.p, standing(x.p, lang))}</li>`, rows = p.around.filter(x => x.n).map(row).join('');
+  const row = x => `<li>${ico(x.id)}<span class="mk-fig is-small"><b>${esc(num(x.w || x.n))}</b> ${esc(aroundWord(x, m))} <small>${esc(x.w ? L(`จาก ${num(x.n)} แห่ง`, `at ${num(x.n)} ${x.n > 1 ? 'places' : 'place'}`) : x.id === 'restaurant' && p.menu ? L(`ราคาเกิน 300 บาท ${num(p.menu.upper)} จาก ${num(p.menu.n)} ร้านที่มีราคา`, `${num(p.menu.upper)} of the ${num(p.menu.n)} with a price are over 300 baht`) : far(x))}</small></span>${x.p == null ? '' : level5(x.p, standing(x.p, lang))}</li>`, live = p.homes, lives = live ? `<li>${ico('home')}<span class="mk-fig is-small"><b>${live.say ? `≈ ${esc(num(live.say))}` : esc(L('ไม่ถึง 10', 'under 10'))}</b> ${esc(L('คนที่อาศัยอยู่', 'people living here'))} <small>${esc(L('ค่าประมาณจากทะเบียนราษฎรและอาคาร', 'estimated from the civil register and buildings'))}</small></span>${live.p == null ? '' : level5(live.p, among(m, live.p))}</li>${live.per && live.places > 1 && !loose && m.cfg.mode === 'market' ? `<li>${ico('compare')}<span class="mk-fig is-small"><b>≈ ${esc(num(live.per))}</b> ${esc(L(`คนต่อ${m.name} 1 ${unit(1)}`, `people for each ${unit(1)}`))} <small>${esc(L(`หารด้วย ${num(live.places)} ${unit(live.places)}ใน ${d}`, `over ${num(live.places)} ${unit(live.places)} within ${d}`))}</small></span>${live.perP == null ? '' : level5(live.perP, among(m, live.perP))}</li>` : ''}` : '', rows = lives + p.around.filter(x => x.n).map(row).join('');
   return block(m, 'around', '', switchHtml(L('ระยะจากจุดนี้', 'Distance from this point'), 'reach', m.reaches.map(v => [v, metres(v, L)]), reach)
     + (p.none ? `<p class="mk-note">${esc(L.of(index.points?.leftOut?.[id]) || L(`ยังไม่มี${m.name}ที่มีพิกัดในจังหวัดนี้`, `No ${m.name} with a point in this province yet`))}</p>`
       : hero(others(m, r.n), `${L.t(`ใน ${d}`, `within ${d}`)}${finite(r.m) ? ` · ${esc(far(r))}` : ''}`) + (r.p == null ? '' : level5(r.p, among(m, r.p)))
         + (loose && registered > p.total ? L.note(`นับเฉพาะที่มีพิกัด ${num(p.total)} จาก ${num(registered)} ${unit(1)}ของจังหวัด`, `Only the ${num(p.total)} of the province’s ${num(registered)} with a point are counted`) : ''))
     + (rows ? `${L.sub('คนและสถานที่รอบจุดนี้', 'People and places around this point')}<ul class="mk-more">${rows}</ul>` : '') + nearHtml(m, p.near, x => (finite(x.m) ? ` · ${metres(x.m, L)}` : ''))
     + (h ? L.sub(...(p.hood.inside ? ['ย่านที่จุดนี้อยู่', 'The neighbourhood it stands in'] : ['ย่านที่ใกล้ที่สุด', 'The nearest neighbourhood'])) + `<p class="mk-say"><a href="${esc(linkTo('commercialdistrict', province, lang, `f.neighborhood=${encodeURIComponent(h[0])}`))}">${L.t(h[1], h[2] || h[1])}</a>${finite(h[6]) ? ` ${level5(h[6], L(`ระดับราคา ${num(h[6])}/100`, `price level ${num(h[6])}/100`))}` : ''}</p>` : ''),
-    source(m, [id, ...p.around.filter(x => x.n).map(x => x.id)], reach <= m.points.edgeM ? L('ระยะเส้นตรง', 'Straight-line distances') : m.points.edgeM ? L(`ระยะเส้นตรง นอกจังหวัดนับถึง ${metres(m.points.edgeM, L)}`, `Straight-line distances, up to ${metres(m.points.edgeM, L)} beyond the province line`) + (m.points.edgeFar[id] >= reach ? L(` (${m.name}นับครบ)`, ` (all ${m.name.toLowerCase()})`) : '') : L('ระยะเส้นตรง นับเฉพาะในจังหวัดเดียวกัน', 'Straight-line distances, places of the same province only')));
+    source(m, [id, ...(p.homes ? ['resident'] : []), ...p.around.filter(x => x.n).map(x => x.id)], reach <= m.points.edgeM ? L('ระยะเส้นตรง', 'Straight-line distances') : m.points.edgeM ? L(`ระยะเส้นตรง นอกจังหวัดนับถึง ${metres(m.points.edgeM, L)}`, `Straight-line distances, up to ${metres(m.points.edgeM, L)} beyond the province line`) + (m.points.edgeFar[id] >= reach ? L(` (${m.name}นับครบ)`, ` (all ${m.name.toLowerCase()})`) : '') : L('ระยะเส้นตรง นับเฉพาะในจังหวัดเดียวกัน', 'Straight-line distances, places of the same province only')));
 }
 function insideBlock(m) {
   const {point: {venue: v}, own, L, lang, index, id, cfg, num, unit, province} = m, words = L.of(own?.building), list = Object.entries({...v?.[7], ...(own?.inside ? {[id]: own.inside} : {})}).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), same = own?.inside || v?.[7]?.[id] || 0;
@@ -563,6 +580,10 @@ export function pointVerdict(m) {
     v.say('opportunity', `day-${x.id}`, 'around', weight(x), `${num(x.w || x.n)} ${word(x)}`, rest(x.p));
     if (x.w >= 500 && x.n > 1 && x.top / x.w >= X.single && x.group !== 'rm') v.say('risk', 'single', 'around', x.top / x.w / 2, whole(x.top / x.w), L(`ของ${word(x)}ใน ${d} อยู่ที่เดียว จุดนี้จึงขึ้นกับที่นั่น`, `of the ${word(x)} within ${d} are at one place: this point depends on it`));
   }
+  const live = m.point.homes, homely = market && cfg.core?.ages && live?.say >= X.crowd;
+  if (homely && !loose && live.places > 1 && live.perP >= X.upper) v.say('opportunity', 'homes', 'around', (live.perP - X.upper) / 30 + 0.2, L(`≈ ${num(live.per)} คน`, `≈ ${num(live.per)} people`), L(`อาศัยอยู่ต่อ${name} 1 ${unit(1)} ${rest(live.perP)}`, `live here for each ${unit(1)} ${rest(live.perP)}`));
+  else if (homely && live.p >= X.upper) v.say('opportunity', 'homes', 'around', (live.p - X.upper) / 40, L(`≈ ${num(live.say)} คน`, `≈ ${num(live.say)} people`), L(`อาศัยอยู่ ${rest(live.p)}`, `live ${rest(live.p)}`));
+  else if (market && cfg.core?.ages && live && live.p != null && live.p <= X.lower) v.say('risk', 'homes', 'around', (X.lower - live.p) / 40 + 0.1, live.say ? L(`≈ ${num(live.say)} คน`, `≈ ${num(live.say)} people`) : L('ไม่ถึง 10 คน', 'Under 10 people'), L(`อาศัยอยู่ ${rest(live.p)}`, `live ${rest(live.p)}`));
   sharedLines(v, m, r.n, L(`ใน${m.area}`, ` in ${m.area}`));
   const all = top ? atEveryPlace(points, id, id, reach) : [], k = r.n - all[Math.floor((all.length * X.upper) / 100)] + 1;
   return v.done(top && !cfg.lasting && k > 0 && k <= r.n / 3 ? L(`${name}${m.self ? 'อื่น' : ''}ใน ${d} ลดลงราว ${num(k)} ${unit(k)}`, `there are about ${num(k)} fewer ${m.self ? 'other ' : ''}${unit(k)} within ${d}`) : '');
@@ -571,6 +592,12 @@ export function pointVerdict(m) {
 /* --- the reader of a page --- */
 
 const isPoint = v => finite(v?.lon) && finite(v?.lat);
+/** What the page's market section reads now: the area or the point on screen (js/shell/keep.js keeps it). */
+let onScreen = null;
+export const viewNow = () => over || onScreen;
+/** What lies over the view (an open neighbourhood of a business, js/shell/zones.js): it is what a reader keeps and compares. */
+let over = null;
+export const setViewOver = v => { over = v; };
 const addressOf = (province, level, code) => (!code ? '' : String(code).includes('/') ? String(code) : `${province}/${level}/${code}`);
 
 /**
@@ -605,7 +632,7 @@ export function createMarket({fetchJSON = url => fetch(url).then(r => { if (!r.o
     const ok = (await Promise.all(needs(v).map(([p, decode]) => file(p, decode)))).every(Boolean);
     return ok && Boolean(isPoint(v) || ready(packOf(v)).areas[v.code]);
   }
-  const more = v => (isPoint(v) ? [] : [...trendIds().map(id => [`trend/${id}.json`, json => trendFromPack(json, id)]), ...(settings()?.mode === 'service' ? [[COUNTRY, checked('areas')]] : [])]), extras = v => Promise.all(more(v).map(([p, decode]) => file(p, decode)));
+  const more = v => (isPoint(v) ? [[homesPath(provinceOf(v)), decodeHomes]] : [...trendIds().map(id => [`trend/${id}.json`, json => trendFromPack(json, id)]), ...(settings()?.mode === 'service' ? [[COUNTRY, checked('areas')]] : [])]), extras = v => Promise.all(more(v).map(([p, decode]) => file(p, decode)));
   /** Everything the answer rests on is in, or will not come. */
   const settled = v => stateOf(v) === 'ready' && more(v).every(([p]) => /ready|failed/.test(files.get(p)?.state));
   const ensure = async v => (await need(v)) && (await extras(v), true);
@@ -624,7 +651,7 @@ export function createMarket({fetchJSON = url => fetch(url).then(r => { if (!r.o
       names: (rec.s || []).slice(0, 3).map((c, i) => { const a = similar(c), n = rec.sn?.[i]; return {at: a, name: n ? areaName(a, {n: n[0], e: n[1]}, lang) : nameOf(a), href: `?at=${a}${lang === 'en' ? '&lang=en' : ''}`}; }).filter(x => x.name),
       boundary: level === 'TH' ? '' : L(`ขอบเขต${noun} CityMETER`, `${noun[0].toUpperCase()}${noun.slice(1)} boundaries: CityMETER`)};
     if (isPoint(v)) {
-      const points = ready(pointsPath(v)), reaches = [...new Set(cfg.reachM || [500, 1000, 3000])].sort((a, b) => a - b), reach = reaches.includes(chosen.reach) ? chosen.reach : cfg.reach || Math.max(1000, cfg.reachM?.[0] || 0), point = pointModel({index, points, place: v, id: dataset, reach}), registered = countOf(recAt(province), dataset) || 0;
+      const points = ready(pointsPath(v)), reaches = [...new Set(cfg.reachM || [500, 1000, 3000])].sort((a, b) => a - b), reach = reaches.includes(chosen.reach) ? chosen.reach : cfg.reach || Math.max(1000, cfg.reachM?.[0] || 0), point = pointModel({index, points, place: v, id: dataset, reach, homes: ready(homesPath(province))}), registered = countOf(recAt(province), dataset) || 0;
       const [place, grid] = [point.venue, point.hood?.h].map(x => [x, weekOfDigits(x?.[8])]).find(x => x[1]) || [];
       Object.assign(m, {points, reach, reaches, point, registered, self: v.self !== false, loose: cfg.grade === 'C' || point.total < registered * LIMITS.pinned}, grid && {week: grid, best: bestHours(grid, cfg.hours), where: L(place[1], place[2] || place[1])});
     }
@@ -707,6 +734,7 @@ export function createMarket({fetchJSON = url => fetch(url).then(r => { if (!r.o
   }
   /** Call it at the end of the page's own render, every time; `view` null takes the section away. It stands before `before`, else at the end, and loads when it comes near the screen. The strip stands after the block that holds the page's own answer, on an open place between its name and its facts, or after `after`; `fold` names a block of the page that shows the same people. */
   function mount(panel, next, {before = '[data-market], #ctx-trend, .panel-foot', after = '', fold = ''} = {}) {
+    onScreen = next && known(next) ? next : null;
     if (!panel || !known(next)) { host?.remove(); strip?.remove(); shown = ''; return null; }
     if (!host) {
       [host, strip] = ['mk-host', 'mk mk-peek'].map(name => { const e = document.createElement('div'); e.className = name; if (lang === 'en') e.dataset.i18nSkip = ''; e.addEventListener('click', press); return e; });
@@ -733,5 +761,9 @@ export function createMarket({fetchJSON = url => fetch(url).then(r => { if (!r.o
     if (stateOf(view) === 'ready' || !seen) load(); else { seen.disconnect(); seen.observe(host); later(); }
     return host;
   }
-  return {ensure, sectionHTML, placeHTML, peekHTML, headline, model, mount, state: stateOf};
+  // What the section found, as pictures first: the cards stand in the strip (js/shell/brief.js).
+  const reader = {ensure, sectionHTML, placeHTML, peekHTML, headline, model, state: stateOf, mount(panel, next, options) { const on = mount(panel, next, options); cards.after(panel, on ? next : null); zones.after(panel, on ? next : null); return on; }}, cards = createBrief(reader, {lang});
+  // Where this kind of business gathers, and the neighbourhood that is open (js/shell/zones.js).
+  const zones = createZones({pack: async (path, decode) => ((await file(path, decode)) ? ready(path) : null), dataset, lang, setView: setViewOver});
+  return reader;
 }

@@ -164,8 +164,104 @@ html[data-i18n="pending"] #launch-status { visibility: visible; }
 :root[data-theme="dark"] .maplibregl-ctrl-group button + button { border-top-color: var(--border-hairline, #33403D); }
 :root[data-theme="dark"] .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(1); }
 :root[data-theme="dark"] .maplibregl-ctrl-group button:not(:disabled):hover { background-color: var(--surface-alt, #172126); }
-/* Controls and type (citymeter-shell 0.6.0; owner 2026-11-12 00:36, VERBATIM: “on mobile เราย่อ ข้อความยาวๆให้สั้น หรือ
-   แทนที่ ด้วย icon / symbol แทนได้มั้ยครับ เช็ค LDS นะ แล้วพยายามปรับหน้าตาให้แสดง identity ตาม LDS ออกมาให้มากที่สุด”).
+/* The map key's line for the buildings of the pins (js/shell/lit-places.js), on the pages whose key has none of its own. */
+.legend-lit { display: inline-flex; align-items: center; gap: 6px; }
+.legend-lit[hidden] { display: none; }
+
+/* Shopping Center's row of the area path and its way back: the path's own row takes the room. */
+.panel-nav > .crumbs-row { flex: 1 1 auto; margin-bottom: 0; }
+
+/* The brand or the company a view is about (citymeter-shell 0.11.0, js/shell/subject.js): its mark, its name, its brands. */
+.subject-head { display: grid; gap: 10px 12px; align-items: center; margin: 0 0 14px; }
+.subject-head.has-logo { grid-template-columns: auto minmax(0, 1fr); }
+.subject-head h2 { margin: 0; font-size: 22px; line-height: 1.35; overflow-wrap: anywhere; }
+.subject-head .head-logo { width: auto; height: 56px; max-width: 140px; }
+.subject-brands { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.subject-brands .brand-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 3px 12px 3px 8px; border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-raised); color: var(--text-primary); font: inherit; font-size: 13px; cursor: pointer; }
+.subject-brands .brand-chip:hover { background: var(--surface-alt); }
+.subject-brands .chip-logo { width: 34px; height: 20px; border-radius: 2px; }
+/* Whose places the card counts: kept on the phone, where a page leaves the path out. */
+.map-aha .map-aha-crumb.is-subject { display: block; margin: 0 0 2px; color: var(--text-primary); font-weight: 600; }
+.aha.is-outlets .aha-number small { font-size: 20px; }
+
+/* The mark between two areas closes the line it stands on, so a second line begins with a name (0.11.0). */
+.crumbs li + li::before { content: none; padding: 0; }
+.crumbs li:not(:last-child)::after { content: "›"; padding: 0 6px; color: var(--text-muted); }
+
+/* Share, keep and the next step (citymeter-shell 0.11.0, js/shell/share.js, js/shell/keep.js). The two buttons stand beside
+   the area path; each is a 44 px target in a row that keeps its height. The invitation stands under the answer, on a quiet
+   surface with no rail or bracket; one action is filled, the rest are quiet (LDS CTRL-01). */
+.crumbs-row { display: flex; align-items: flex-start; gap: 2px; min-width: 0; margin-bottom: 8px; }
+.crumbs-row > .crumbs-nav { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
+.share-button { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; min-height: 44px; margin: -8px 0; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--text-primary); font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer; }
+.share-button[hidden] { display: none; }
+.share-button:hover { background: var(--surface-alt); }
+.share-button:last-child { margin-right: -8px; }
+.keep-button[aria-pressed="true"] svg { fill: currentColor; }
+.share-dialog, .compare-dialog { box-sizing: border-box; width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 18px 20px 20px; border: 1px solid var(--border-default); border-radius: 16px; background: var(--surface-card); color: var(--text-primary); overflow: auto; }
+.compare-dialog { width: min(860px, calc(100vw - 24px)); }
+.share-dialog::backdrop, .compare-dialog::backdrop { background: rgb(17 25 29 / .5); }
+.share-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.share-head h2 { margin: 0; font-size: 1.125rem; line-height: 1.5; }
+.share-dialog .btn, .compare-dialog .btn, .next-step .btn { min-height: 44px; padding: 0 16px; font-size: .875rem; text-decoration: none; }
+/* A link that stands among buttons has their shape: the pages give it to the element, not to the class. */
+.share-dialog a.btn, .compare-dialog a.btn, .next-step a.btn { border: 1px solid var(--border-default); border-radius: 999px; background: var(--surface-raised); color: var(--text-primary); white-space: nowrap; }
+.share-dialog a.btn:hover, .compare-dialog a.btn:hover, .next-step a.btn:hover { background: var(--surface-alt); }
+.next-step a.btn.primary { border-color: var(--text-primary); background: var(--text-primary); color: var(--surface-canvas); }
+.next-step a.btn.primary:hover { border-color: var(--text-secondary); background: var(--text-secondary); }
+.share-card { display: grid; gap: 10px; padding: 0 0 12px; border: 1px solid var(--border-hairline); border-radius: 10px; background: var(--surface-raised); overflow: hidden; }
+.share-picture { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630; background: var(--surface-alt); }
+.share-picture[hidden] { display: none; }
+.share-card > div { padding: 0 14px; }
+.share-card > div:first-child:not(img) { padding-top: 12px; }
+.share-picture[hidden] + div { padding-top: 12px; }
+.share-name { display: block; font-size: .9375rem; line-height: 1.5; overflow-wrap: anywhere; }
+.share-about { margin: 2px 0 0; font-size: .8125rem; line-height: 1.6; color: var(--text-secondary); }
+.share-link { display: grid; gap: 4px; margin: 14px 0 12px; font-size: .8125rem; color: var(--text-secondary); }
+.share-link input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--surface-raised); color: var(--text-primary); font: inherit; font-size: .8125rem; }
+.share-actions, .next-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-said { min-height: 1.6em; margin: 8px 0 0; font-size: .8125rem; line-height: 1.6; color: var(--text-secondary); overflow-wrap: anywhere; }
+.share-copy { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; }
+.next-step { position: relative; margin: 16px; padding: 16px; border-radius: 16px; background: var(--surface-alt); }
+.next-close { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; border: 0; border-radius: 999px; background: none; color: var(--text-secondary); font: inherit; font-size: 1.125rem; cursor: pointer; }
+.next-close:hover { background: var(--surface-soft); }
+.next-close:focus-visible { outline: 3px solid var(--interaction-focus-ring); outline-offset: -2px; }
+.next-close ~ h3 { padding-right: 36px; }
+.next-step[hidden] { display: none; }
+.next-step h3 { margin: 0; font-size: .9375rem; line-height: 1.5; }
+.next-step > p { margin: 4px 0 12px; font-size: .8125rem; line-height: 1.65; color: var(--text-secondary); }
+.next-kept { display: grid; gap: 2px; margin: 14px 0 0; padding: 0; list-style: none; }
+.next-kept li { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.next-kept a { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 0 8px; min-width: 0; min-height: 44px; color: var(--text-primary); font-size: .8125rem; overflow-wrap: anywhere; }
+.next-kept small, .compare-table small { font-size: .75rem; color: var(--text-secondary); }
+.next-kept button { flex: none; width: 44px; min-height: 44px; border: 0; border-radius: 10px; background: none; color: var(--text-secondary); font: inherit; font-size: 1.125rem; cursor: pointer; }
+.next-kept button:hover { background: var(--surface-soft); }
+.next-note { margin: 8px 0 0 !important; font-size: .75rem !important; line-height: 1.6; color: var(--text-secondary); }
+.compare-say { margin: 0 0 12px; font-size: .9375rem; line-height: 1.65; }
+.compare-dialog .table-scroll { overflow-x: auto; }
+.compare-table { width: 100%; min-width: 0; border-collapse: collapse; font-size: .875rem; }   /* a page's own tables are 820 px wide: on a phone the figures would stand outside the screen */
+.compare-table th, .compare-table td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--border-hairline); text-align: left; vertical-align: baseline; }
+.compare-table th { position: static; background: none; white-space: normal; }          /* a page's own tables keep their heads in sight on a tinted ground; this one is short */
+.compare-table thead th { font-size: .8125rem; line-height: 1.5; color: var(--text-secondary); }
+.compare-table thead a { color: var(--text-primary); }
+.compare-table tbody th { font-weight: 500; line-height: 1.5; }
+.compare-table td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.compare-table td.is-most { font-weight: 700; }
+.compare-table small { display: inline; }
+@media (max-width: 560px) { .compare-table small { display: block; } }
+.next-again { margin: 8px 0 0 !important; }
+.compare-dialog .next-actions { margin-top: 16px; }
+.share-button:focus-visible, .next-kept button:focus-visible, .next-kept a:focus-visible, .share-link input:focus-visible { outline: 3px solid var(--interaction-focus-ring); outline-offset: 2px; }
+@media (max-width: 760px) and (orientation: portrait) {
+  .crumbs-row { margin-bottom: 4px; }
+  .share-button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .panel[data-mode="overview"] .panel-top > .crumbs-row { grid-column: 1; grid-row: 1; margin: 0; }
+  .share-dialog, .compare-dialog { width: 100vw; max-width: 100vw; margin: auto 0 0; border-width: 1px 0 0; border-radius: 16px 16px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .share-actions .btn, .next-actions .btn { flex: 1 1 auto; }
+  .panel[data-sheet="peek"] .next-step { display: none; }
+}
+/* Controls and type (citymeter-shell 0.6.0, at the owner's request: short words or a symbol on a phone, and the look of LDS
+   wherever it fits).
    LDS 0.9.7: CTRL-01 — every target at least 44 × 44 CSS px, words in a capsule, a symbol alone in a circle;
    ICON-01 — a symbol alone only where it is conventional and the control has a name, an ambiguous action keeps its
    words; LAYOUT-01 — a crowded row loses non-essential content first, then is recomposed, stacked, relieved of its
@@ -245,4 +341,52 @@ html[data-i18n="pending"] #launch-status { visibility: visible; }
 /* Two fingers zoom on a touch screen: the zoom buttons step aside for the map, the compass (north, tilt) stays. */
 @media (max-width: 760px) and (orientation: portrait) and (pointer: coarse) {
   .maplibregl-map .maplibregl-ctrl-top-right .maplibregl-ctrl-zoom-in, .maplibregl-map .maplibregl-ctrl-top-right .maplibregl-ctrl-zoom-out { display: none; }
+}
+
+/* The list under the search box (citymeter-shell 0.11.0, js/shell/search.js). It stands in the flow under the box, so it is never cut by the panel or the phone sheet and nothing
+   lies under it; search.js ends it above the bottom of the screen (or the on-screen keyboard) and it scrolls inside. LDS 0.9.7: CTRL-01 — a row is a 44 px target (48 px on a phone); A11Y-01 — the option the keys are on
+   has a ring as well as a tint, and how sure a match is stands in words (a tag, a heading), never in a colour;
+   type — the name in the panel's own body size, what it is and where in the caption size (0.75rem). Radii 10 and 16 px from the
+   LDS scale. No rail or bracket marks a row. */
+.find { display: grid; gap: 4px; min-width: 0; }
+.find-status { margin: 0; padding: 2px 4px 0; font-size: .8125rem; line-height: 1.6; color: var(--text-secondary); overflow-wrap: anywhere; }
+.find-status:empty { display: none; }
+.find-status.is-quiet { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.find-retry { min-width: 44px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--text-primary); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.find-retry:hover { background: var(--surface-alt); }
+.find-list { display: grid; gap: 2px; align-content: start; min-width: 0; padding: 4px; border: 1px solid var(--border-default); border-radius: 16px; background: var(--surface-card); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.find-list[hidden], .find-foot[hidden] { display: none; }
+.find-option { box-sizing: border-box; display: grid; align-content: center; min-width: 0; min-height: 44px; padding: 5px 10px; border-radius: 10px; color: var(--text-primary); cursor: pointer; }
+.find-option:hover { background: var(--surface-alt); }
+.find-option.is-active { background: var(--surface-alt); outline: 2px solid var(--interaction-focus-ring); outline-offset: -2px; }
+.find-name { font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.find-note { display: block; font-size: .75rem; font-weight: 400; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
+.find-also { color: var(--text-primary); }
+.find-tag { display: inline-block; padding: 0 7px; border: 1px solid var(--border-default); border-radius: 999px; white-space: nowrap; }
+.find-group { display: grid; gap: 2px; min-width: 0; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border-hairline); }
+.find-group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.find-heading { padding: 4px 10px 2px; font-size: .75rem; font-weight: 600; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
+/* The two rows that are no name — more names, and the words as a filter — stand under a hairline of their own. */
+.find-more, .find-filter { position: relative; margin-top: 9px; }
+.find-more::before, .find-filter::before { content: ""; position: absolute; left: 6px; right: 6px; top: -6px; border-top: 1px solid var(--border-hairline); }
+.find-more + .find-filter { margin-top: 0; }
+.find-more + .find-filter::before, .find-more:first-child::before, .find-filter:first-child::before { content: none; }
+.find-more:first-child, .find-filter:first-child { margin-top: 0; }
+.find-foot { margin: 0; padding: 0 4px; font-size: .8125rem; line-height: 1.6; color: var(--text-secondary); }
+.map-toolbar > button#find-open { display: none; }
+@media (max-width: 760px) and (orientation: portrait) {
+  .find-option { min-height: 48px; }
+  /* While a name is typed on a phone (search.js sets find-typing while the box has the focus) a panel with one height
+     stands tall, and the box comes to its top under the sheet's own bar, so the list has room above the keyboard. A
+     sheet with heights of its own (data-sheet, is-expanded) is set by its demo (the list's onFocus). */
+  html.find-typing .panel.is-open:not([data-sheet]):not(.is-expanded) { min-height: calc(100dvh - 104px); max-height: calc(100dvh - 104px); }
+  html.find-typing #find-input { scroll-margin-top: 50px; }
+  /* The magnifier on the toolbar: a symbol alone in a 44 px circle, its name kept for assistive technology (LDS ICON-01). */
+  .map-toolbar > button#find-open { display: inline-flex; align-items: center; justify-content: center; width: 44px; padding: 0; }
+  .map-toolbar > button#find-open span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* While a name is looked for the sheet holds the box and its list only, as tall as the screen allows. */
+  .panel.is-open.is-finding { min-height: calc(100dvh - 104px) !important; max-height: calc(100dvh - 104px) !important; }
+  .panel.is-finding .panel-top, .panel.is-finding .panel-top :has(.find) { display: block !important; border-bottom: 0; }
+  .panel.is-finding .panel-top:has(.find) > :not(:has(.find)), .panel.is-finding .panel-top :has(.find) > :not(:has(.find)):not(.search-field):not(.find),
+  .panel.is-finding .panel-view, .panel.is-finding .next-step, .panel.is-finding .sheet-back { display: none !important; }
 }

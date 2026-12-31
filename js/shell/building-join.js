@@ -11,7 +11,7 @@
  * What it is: "จุดตกในอาคาร" — the point the source published falls inside the outline. What it is
  * not: a verified located-inside relationship, an address, a floor or a unit. The result only (a) answers a
  * click on a building, (b) names the building being looked at (camera, x-ray) and (c) lists the rows of one
- * building together (owner 2026-10-29: “ร้านเครือ กับ ร้านในอาคาร ให้แสดงรวมกันไม่ต้องแยก”): rows the sheet
+ * building together (at the owner's request of 2026-10-29: chain shops and the other shops of a building stand in one list): rows the sheet
  * links to a CityMETER venue whose registry point falls in the building, and rows whose own points fall in it,
  * in one list (joinBuildings + js/app.js#buildingRows). It never changes an area count.
  *
@@ -171,8 +171,8 @@ export function joinRows(footprints, rows) {
 }
 
 /**
- * The drawn building the camera turns to when an item's pin lies in no outline (Hotel 0.3.2, owner 2026-11-02: “เวลาคลิกที่ poi hotel
- * แล้วต้องแสดง 2-point perspective ของ 3d building mass ทุกกรณี”). Pins are often published on the road, a drive or a
+ * The drawn building the camera turns to when an item's pin lies in no outline (Hotel 0.3.2, at the owner's
+ * request of 2026-11-02: every hotel that is opened is shown with its building in two-point perspective). Pins are often published on the road, a drive or a
  * garden: the building nearest the pin, measured to its outline (and courtyard edges) on a local plane, within
  * `maxM`; among the pieces within `slackM` of the nearest, the largest footprint — a main block before a kiosk or a
  * gatehouse beside the pin. It names the camera's building only (“อาคารใกล้หมุด”): never a join, never a row of
@@ -212,7 +212,7 @@ export function nearestBuilding(pieces, [lon, lat], {keyOfPiece = null, maxM = 3
 }
 
 /**
- * A site of several buildings (Hotel 0.3.6, owner 2026-11-03 “… สร้างขอบเขตอาคาร ร่วมกับ site layout ของโรงแรม/รีสอท”):
+ * A site of several buildings (Hotel 0.3.6, at the owner's request of 2026-11-03: a hotel or resort by its site):
  * the drawn buildings whose
  * outline holds one of the site's points (49_SITE_BOUNDARY_CHECK.buildings_in_boundary — one interior point per building
  * inside the research site boundary), every piece of each. The points come from the same building data the map draws,

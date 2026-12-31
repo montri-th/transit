@@ -231,19 +231,26 @@ export function cutName(page) {
   return null;
 }
 
+/** “<name> <place>”, the title of a brand's or a company's view: a name without an English one stays Thai, its place is said in English. */
+export function nameAndPlace(page) {
+  const m = /^(.+) ([\u0E01-\u0E4E][^ ]*)$/.exec(norm(page)), place = m && (m[2] === 'ประเทศไทย' ? 'Thailand' : names.get(m[2]));
+  return place ? `${names.get(m[1]) || m[1]}, ${place}` : null;
+}
+
 function translateTitle(node) {
   const value = norm(node.nodeValue);
   const tail = ` · ${PRODUCT}`;
   const page = value.endsWith(tail) ? value.slice(0, -tail.length) : value;
-  const en = translate(page) ?? cutName(page);
+  const en = translate(page) ?? cutName(page) ?? nameAndPlace(page);
   if (en == null) { report.missing.add(page); return; }
-  const next = page === value ? en : pageTitle(en);
+  const next = page === value ? en : pageTitle(en, {final: true});
   written.set(node, next);
   if (next !== node.nodeValue) node.nodeValue = next;
 }
 
 const writtenAttributes = new WeakMap();
-function translateAttributes(element) {
+/** English for the attributes of one element that people read; exported for the test only. */
+export function translateAttributes(element) {
   if (element.closest(SKIP)) return;
   for (const name of ATTRIBUTES) {
     const value = element.getAttribute(name);
@@ -256,9 +263,14 @@ function translateAttributes(element) {
     element.setAttribute(name, en);
   }
   if (element.matches('meta[name="description"], meta[property="og:description"], meta[property="og:title"]')) {
-    const value = element.getAttribute('content');
-    const en = value && THAI.test(value) ? translate(value) : null;
-    if (en != null) element.setAttribute('content', en);
+    // The description of a shared link may keep a Thai name (a place with no English one): it is written once, or this
+    // module would answer its own change for ever and the page would stand still (0.11.0).
+    const value = element.getAttribute('content'), seen = writtenAttributes.get(element);
+    const en = value && THAI.test(value) && seen?.content !== value ? translate(value) : null;
+    if (en != null) {
+      writtenAttributes.set(element, {...seen, content: en});
+      if (en !== value) element.setAttribute('content', en);
+    }
   }
 }
 
@@ -293,6 +305,8 @@ export function startTranslation(doc = document) {
 }
 
 /** The shell's own words (breadcrumb, header, help, terrain, loaders). A demo adds its own with registerDictionary. */
+/** The steps of an area path, as a help line names them. */
+const AREA_STEPS = {'จังหวัด': 'province', 'เขต/อำเภอ': 'district', 'อำเภอ/เขต': 'district', 'แขวง/ตำบล': 'subdistrict', 'ตำบล/แขวง': 'subdistrict', 'แขวง/ตำบล หรือย่าน': 'subdistrict or neighbourhood', 'ย่าน': 'neighbourhood', 'โครงการ': 'project', 'อปท./ย่าน': 'local area', 'สถานที่': 'place', 'วิทยาเขต': 'campus'};
 export const SHELL_EN = Object.freeze({
   exact: {
     'ประเทศไทย': 'Thailand',
@@ -325,9 +339,41 @@ export const SHELL_EN = Object.freeze({
     'ที่มาใน GitHub': 'Source on GitHub',
     'วิธีจัดทำข้อมูล': 'How the data was prepared',
     'ภาษาไทย': 'in Thai',
+    // The list under the search box (0.11.0, js/shell/search.js).
+    'เปิดวิธีใช้': 'Open help',
+    'ผลการค้นหา': 'Search results',
+    'กำลังเตรียมรายชื่อ…': 'Reading the names…',
+    'ชื่อใกล้เคียง': 'Similar names',
+    'สะกดต่างจากที่พิมพ์': 'Another spelling',
+    'ดูเพิ่ม': 'Show more',
+    'พิมพ์ต่อเพื่อให้ตรงขึ้น': 'Keep typing to narrow the list',
+    'ลองพิมพ์ชื่อให้สั้นลง หรือชื่อพื้นที่': 'Try a shorter name, or the name of a place',
+    'เตรียมรายชื่อไม่สำเร็จ': 'The names could not be read',
+    'ลองใหม่': 'Try again',
+    'ค้นหา': 'Search',
+    'พิมพ์ชื่อแล้วเลือกจากรายการ · สะกดอีกแบบหรือลืมเปลี่ยนภาษาแป้นพิมพ์ก็พบ · ลูกศรขึ้นลงเลื่อน Enter เลือก · Enter โดยไม่เลือก = กรองด้วยคำที่พิมพ์':
+      'Type a name and choose from the list · another spelling, or the keyboard left in the other language, is still found · the arrow keys move, Enter chooses · Enter with nothing chosen keeps the rows with the words typed',
   },
   patterns: [
+    [/^ทั้งกลุ่ม (.+)$/, 'All of $1'],
+    // A name in Latin letters and a place (“ibis ประเทศไทย”, “DIOR เชียงใหม่”): the title of a brand's or a group's view.
+    [/^((?=.*[A-Za-z])[^\u0E01-\u0E4E]+) ([\u0E01-\u0E4E].*)$/, m => { const place = m[2] === 'ประเทศไทย' ? 'Thailand' : names.get(norm(m[2])); return place ? `${m[1]}, ${place}` : null; }],
+    [/^เส้นทางพื้นที่: ประเทศไทย › (.+)$/, (m, t) => `Area path: Thailand › ${m[1].split(' › ').map(x => t.known(x) || AREA_STEPS[x] || x).join(' › ')}`],
+    [/^ประเทศไทย › จังหวัด › เขต\/อำเภอ › แขวง\/ตำบล · “ดูใน CityMETER” เปิดพื้นที่เดียวกันในระบบจริง · “เปิดกราฟ” เทียบพื้นที่ · “รายชื่อ” เปิดตาราง$/, 'Thailand › province › district › subdistrict · “View in CityMETER” opens the same area in the live system · “Open charts” compares areas · “List” opens the table'],
+    [/^ประเทศไทย › จังหวัด › เขต\/อำเภอ › แขวง\/ตำบล · “ดูใน CityMETER” เปิดพื้นที่เดียวกันในระบบจริง · “เปิดกราฟ” เทียบพื้นที่และอุตสาหกรรม · “รายชื่อ” เปิดตาราง$/, 'Thailand › province › district › subdistrict · “View in CityMETER” opens the same area in the live system · “Open charts” compares areas and industries · “List” opens the table'],
+    // An area said whole, as a register's title does; a name without an English one stays as it is.
+    [/^(ตำบล|แขวง)([^ ]+) (อำเภอ|เขต)([^ ]+) ([^ ]+)$/, m => { const last = names.get(norm(m[5])); return last ? `${names.get(norm(m[2])) || m[2]}, ${names.get(norm(m[4])) || m[4]}, ${last}` : null; }],
+    [/^โฟกัส ([\d,]+) (เขต|อำเภอ|เขต\/อำเภอ|แขวง|ตำบล|แขวง\/ตำบล|จังหวัด|ย่าน|พื้นที่)นี้$/, (m, t) => `Focus on ${m[1] === '1' ? 'this' : `these ${m[1]}`} ${t.plural(m[1], ...(/จังหวัด/.test(m[2]) ? ['province', 'provinces'] : /เขต|อำเภอ/.test(m[2]) ? ['district', 'districts'] : /แขวง|ตำบล/.test(m[2]) ? ['subdistrict', 'subdistricts'] : /ย่าน/.test(m[2]) ? ['neighbourhood', 'neighbourhoods'] : ['area', 'areas']))}`],
+    [/^([\d,]+) ระดับสีตามลำดับค่า ต่ำสุด ([\d,.]+) สูงสุด ([\d,.]+) ([A-Za-z].*)$/, '$1 colour steps by value, lowest $2, highest $3 $4'],
+    [/^(ตำบล|แขวง|แขวง\/ตำบล)ที่ไม่พบรายการในตัวกรองนี้$/, 'Subdistricts with no listing in this filter'],
     [DATE_PATTERN, m => englishDate(m[0])],
+    [/^ไม่พบ “(.+)”$/, 'No match for “$1”'],
+    [/^กำลังค้นหา “(.+)”…$/, 'Searching for “$1”…'],
+    [/^อ่านตามแป้นพิมพ์ไทย “(.+)”$/, 'Read on the Thai keyboard: “$1”'],
+    [/^อ่านตามแป้นพิมพ์อังกฤษ “(.+)”$/, 'Read on the English keyboard: “$1”'],
+    [/^([\d,]+) ชื่อ$/, (m, t) => `${m[1]} ${t.plural(m[1], 'name', 'names')}`],
+    [/^อีก ([\d,]+) ชื่อ$/, '$1 more'],
+    [/^กรองด้วยคำว่า “(.+)”$/, 'Keep the rows with “$1”'],
     [/^เปิด(.+)ในชุดข้อมูลอื่น$/, (m, t) => `Open ${t.name(m[1])} in another dataset`],
     [/^(.+) · เปลี่ยนชุดข้อมูล$/, '$1 · change dataset'],
     [/^([\d,.]+) ม\.$/, '$1 m'],

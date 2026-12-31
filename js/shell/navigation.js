@@ -8,8 +8,8 @@
  * Each demo passes the titles of its own controls and the pictogram its font is probed with
  * (js/navigation.js), which also starts the dataset picker (js/shell/header.js).
  *
- * Phone controls (0.6.0, owner 2026-11-12 00:36, VERBATIM: “on mobile เราย่อ ข้อความยาวๆให้สั้น หรือ แทนที่ ด้วย icon /
- * symbol แทนได้มั้ยครับ เช็ค LDS นะ”). LDS 0.9.7 answers in three rules, applied here and in navigation.css:
+ * Phone controls (0.6.0, at the owner's request: on a phone long words become short ones, or a
+ * symbol where LDS allows it). LDS 0.9.7 answers in three rules, applied here and in navigation.css:
  * ICON-01 — a control may be a symbol alone when the symbol is conventional and the control has an accessible name;
  * an ambiguous action keeps its words. CTRL-01 — every target is at least 44 × 44 CSS px, words in a capsule, a
  * symbol alone in a circle. LAYOUT-01 — a crowded component is repaired in this order: less non-essential content,
@@ -150,11 +150,12 @@ function installHelp() {
 /** A phone in portrait: the same query as js/shell/header.js and the phone blocks of the stylesheets. */
 export const PHONE_QUERY = '(max-width: 760px) and (orientation: portrait)';
 
-/** How long a toolbar button stays on the phone's single row (higher stays longer): the sheet opener and the 3D
+/** How long a toolbar button stays on the phone's single row (higher stays longer): the sheet opener, the search and the 3D
  * switch always; then the fit, the area layer, a demo's own layers, the architect's view while it can be used, the
  * jumps to a fixed place, anything else, help. */
 export function keepScore({id = '', pressed = false} = {}) {
   if (id === 'mobile-panel') return 100;
+  if (id === 'find-open') return 95;                     // the search box, one tap from any view (js/shell/finder.js, 0.11.0)
   if (id === 'toggle-3d') return 90;
   if (id === 'fit-map') return 80;
   if (id === 'toggle-neighborhoods' || id === 'toggle-areas') return 70;
@@ -231,7 +232,8 @@ function installToolbar() {
     // Moving a button, or hiding the “more” button for a moment, takes the focus from it: it is given back below.
     const focused = bar.contains(document.activeElement) ? document.activeElement : null;
     for (const button of bar.querySelectorAll(':scope > button, :scope > .toolbar-more-list > button')) {
-      if (button !== more && !order.has(button)) order.set(button, order.size);   // a button a demo added later
+      // A button added later stands last, except the search, which stands beside the sheet's opener.
+      if (button !== more && !order.has(button)) order.set(button, button.id === 'find-open' ? 0.5 : order.size);
     }
     for (const button of buttons()) bar.insertBefore(button, more);
     more.hidden = true;
