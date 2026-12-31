@@ -1,6 +1,5 @@
 /**
- * CityMETER · Transit — the rail agencies' logos (0.4.0; owner 2026-11-26 06:14, VERBATIM: “เช็คหน่อยว่า โลโก้ขึ้นหรือยัง
- * ใน web demo ทุกๆ dataset รวม transit ด้วย”). data/operator-logos.json is written only by
+ * CityMETER · Transit — the rail agencies' logos (0.4.0; owner 2026-11-26 06:14: verify that logos appear in every dataset demo, including Transit). data/operator-logos.json is written only by
  * scripts/add-operator-logos.py from the research team's transit logo library (every file's bytes equal the library's
  * SHA-256). A line takes the logos of the GTFS agency its system names (`systems[].operatorId`): the brand of the
  * agency's service (BTS Skytrain, MRT) beside the line's name, the agency itself (BEM, MRTA, SRTET) beside “ผู้ให้บริการ”.

@@ -236,6 +236,13 @@ html[data-i18n="pending"] #launch-status { visibility: visible; }
 .next-kept small, .compare-table small { font-size: .75rem; color: var(--text-secondary); }
 .next-kept button { flex: none; width: 44px; min-height: 44px; border: 0; border-radius: 10px; background: none; color: var(--text-secondary); font: inherit; font-size: 1.125rem; cursor: pointer; }
 .next-kept button:hover { background: var(--surface-soft); }
+/* the line that says the use is counted, and the list behind it (js/shell/count.js, 0.12.0) */
+.count-line { margin: 4px 16px 16px; font-size: .75rem; line-height: 1.7; color: var(--text-secondary); }
+.count-line .link-button { display: inline-block; min-height: 24px; padding: 0 2px; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+@media (pointer: coarse) { .count-line .link-button { min-height: 44px; padding: 0 8px; } }
+.count-dialog p, .count-dialog ul { margin: 0 0 12px; font-size: .875rem; line-height: 1.7; }
+.count-dialog ul { padding-left: 1.25em; }
+.count-dialog .count-state { margin-bottom: 8px; font-weight: 600; }
 .next-note { margin: 8px 0 0 !important; font-size: .75rem !important; line-height: 1.6; color: var(--text-secondary); }
 .compare-say { margin: 0 0 12px; font-size: .9375rem; line-height: 1.65; }
 .compare-dialog .table-scroll { overflow-x: auto; }
@@ -258,7 +265,7 @@ html[data-i18n="pending"] #launch-status { visibility: visible; }
   .panel[data-mode="overview"] .panel-top > .crumbs-row { grid-column: 1; grid-row: 1; margin: 0; }
   .share-dialog, .compare-dialog { width: 100vw; max-width: 100vw; margin: auto 0 0; border-width: 1px 0 0; border-radius: 16px 16px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
   .share-actions .btn, .next-actions .btn { flex: 1 1 auto; }
-  .panel[data-sheet="peek"] .next-step { display: none; }
+  .panel[data-sheet="peek"] .next-step, .panel[data-sheet="peek"] .count-line { display: none; }
 }
 /* Controls and type (citymeter-shell 0.6.0, at the owner's request: short words or a symbol on a phone, and the look of LDS
    wherever it fits).
@@ -388,5 +395,5 @@ html[data-i18n="pending"] #launch-status { visibility: visible; }
   .panel.is-open.is-finding { min-height: calc(100dvh - 104px) !important; max-height: calc(100dvh - 104px) !important; }
   .panel.is-finding .panel-top, .panel.is-finding .panel-top :has(.find) { display: block !important; border-bottom: 0; }
   .panel.is-finding .panel-top:has(.find) > :not(:has(.find)), .panel.is-finding .panel-top :has(.find) > :not(:has(.find)):not(.search-field):not(.find),
-  .panel.is-finding .panel-view, .panel.is-finding .next-step, .panel.is-finding .sheet-back { display: none !important; }
+  .panel.is-finding .panel-view, .panel.is-finding .next-step, .panel.is-finding .count-line, .panel.is-finding .sheet-back { display: none !important; }
 }

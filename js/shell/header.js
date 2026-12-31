@@ -19,6 +19,7 @@ import {parseAt} from './area-path.js';
 import {LANG, languagesOf, languageHref} from './i18n.js';
 import {installShare} from './share.js';
 import {installKeep} from './keep.js';
+import {installCount} from './count.js';
 
 export const PHONE_QUERY = '(max-width: 760px) and (orientation: portrait)';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -178,5 +179,7 @@ export function installHeader({doc = document, win = window} = {}) {
   phone?.addEventListener?.('change', placeLanguage);
   // The share button, the places kept and the invitation under the answer (0.11.0): the page works the same without them.
   try { installKeep({doc, win, share: installShare({doc, win})}); } catch (e) { win.console?.warn?.('Share and keep unavailable', e); }
+  // How much the pages are used, without knowing who (0.12.0); a copy of the page elsewhere is not counted.
+  try { installCount({doc, win}); } catch (e) { win.console?.warn?.('Counting unavailable', e); }
   return {open, close, button, menu};
 }

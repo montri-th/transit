@@ -1034,7 +1034,7 @@ def build_boat(ex, shapes):
 
 
 # --------------------------------------------------------------- context layers
-# Owner 2026-10-31: "สายรถเมล วินมอไซค์ บขส หายไป … mode อื่นๆหายไป" — every mode of the
+# Owner 2026-10-31: "bus routes, motorcycle taxis, intercity buses and other modes are missing" — every mode of the
 # research master that has coordinates is available as an optional layer; rail stays the subject.
 AIR_STATUS = {
     'civil_scheduled_passenger_movements_reported': 'มีรายงานเที่ยวบินโดยสารแบบประจำ',

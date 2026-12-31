@@ -45,6 +45,7 @@
 import {LANG} from './i18n.js';
 import {mapBudget} from './maplibre-guard.js';
 import {clean, key1, nameHolding, STEP} from './fuzzy.js';
+import {tally} from './tally.js';
 
 const PAGE = 8, MORE = 16;
 /** A search with nothing to show after this long (ms) says it is still looking. */
@@ -489,7 +490,7 @@ export function installSearch({input, index, entries, note, pick, scope, rows, u
     wordsLifted = Boolean(input.value);
     if (input.value) input.value = '';
     applied = '';
-    try { pick(entry, o.item); } finally { wordsLifted = false; }
+    try { pick(entry, o.item); tally('find'); } finally { wordsLifted = false; }
     leave();
   }
   /** On a touch screen the keyboard steps aside once a choice is made. */
