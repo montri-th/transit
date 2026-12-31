@@ -34,6 +34,8 @@ import {decodeHomes, peopleWithin, roundPeople, HOMES_SCHEMA} from '../js/shell/
 import {nearestFirst, LIT_LAYER} from '../js/shell/lit-places.js';
 import {figure, among, ruler} from '../js/shell/brief.js';
 import {ZONED, ZONES_SCHEMA, ZONE_ID, zoneOpen, watchZone, zonesPath, decodeZones, ringOf, zoneAt, zoneOf, inArea, readZone, sayGathering, unitOf} from '../js/shell/zones.js';
+import {COUNT_PATH, ACTIONS, WORDS as COUNT_WORDS, tally, takeCounts, lineOf, readLine} from '../js/shell/tally.js';
+import {OFF_KEY, silence, reachedBy, cameWord, countWords, installCount} from '../js/shell/count.js';
 import {pageLanguage, languageHref, translate, translateIn, translateAttributes, registerDictionary, registerNames, keepThai, englishDate, cutName, nameAndPlace, LANG} from '../js/shell/i18n.js';
 import {standsIn, standsWords, standsHTML, standsCard, companyHead} from '../js/shell/subject.js';
 import {direction, directionLabel, countsText, reasonText, summaryText, badgeHtml, chipsOf, chipsHtml, tableHtml, chartHtml, panelHtml, sourceHtml, seriesOf,
@@ -2627,4 +2629,72 @@ test('zones: an open neighbourhood is a link of its own, lies over the view whil
   nav.commit(new URLSearchParams('area=1039')); assert.doesNotMatch(win.location.search, /z=/, 'another place closes it');
   setBeside('z', 'Zw4rqpjec', win); assert.match(win.location.search, /z=Zw4rqpjec/); setBeside('z', '', win); assert.doesNotMatch(win.location.search, /z=/);
   setTitleOver('เยาวราช · ย่านของธนาคาร'); assert.equal(pageTitle('กรุงเทพมหานคร'), 'เยาวราช · ย่านของธนาคาร · CityMETER'); setTitleOver(''); assert.equal(pageTitle('กรุงเทพมหานคร'), 'กรุงเทพมหานคร · CityMETER');
+});
+
+test('counting: an action is a number and nothing else; a line holds a page, four words and whole numbers, and is read back only when it does', () => {
+  takeCounts(); tally('open'); tally('open'); tally('keep'); tally('ร้านกาแฟ'); tally('constructor');
+  const had = takeCounts(); assert.deepEqual(had, {open: 2, keep: 1}, 'an unknown action is not counted'); assert.deepEqual(takeCounts(), {}, 'and back to nothing');
+  const line = lineOf({page: 'bank', lang: 'en', screen: 'phone', from: 'link', came: 'again', view: true, stay: 47.4, counts: had, name: 'Bangkok', q: 'coffee'});
+  assert.equal(line, '[1,"bank","en","phone","link","again",1,45,2,0,0,0,1,0,0,0,0]', 'the seconds go in fives, and what is not on the list is not in the line');
+  assert.deepEqual(readLine(line, ['bank', 'hotel']), {page: 'bank', lang: 'en', screen: 'phone', from: 'link', came: 'again', view: 1, stay: 45, counts: {open: 2, find: 0, share: 0, send: 0, keep: 1, compare: 0, next: 0, more: 0, team: 0}});
+  const parts = JSON.parse(line), but = (i, v) => { const q = [...parts]; q[i] = v; return JSON.stringify(q); };
+  for (const bad of ['', '{}', 'null', '[', 'x'.repeat(500), JSON.stringify(parts.slice(1)), JSON.stringify([...parts, 1]), but(0, 2), but(1, 'https://example.com'), but(1, 7), but(2, 'fr'), but(3, 'iPhone 15'), but(4, 'google.com'), but(5, 'reader-42'),
+    but(6, 2), but(7, -5), but(7, 4000), but(7, '45'), but(8, 1.5), but(8, 1000), but(8, 'กาแฟ'), but(9, null)]) assert.equal(readLine(bad, ['bank', 'hotel']), null, bad.slice(0, 60));
+  assert.equal(readLine(undefined, ['bank']), null); assert.equal(readLine(line, ['hotel']), null, 'a page the site does not have');
+  assert.equal(ACTIONS.length, 9); assert.equal(COUNT_PATH, '/_count');
+  assert.equal(JSON.parse(lineOf({page: 'bank', stay: 90000, counts: {open: 5000}}))[7], 3600); assert.equal(JSON.parse(lineOf({page: 'bank', counts: {open: 5000}}))[8], 999);
+});
+
+test('counting: only on the site itself, never when the browser asks not to be tracked, for a program, or once it is turned off', () => {
+  const nav = {sendBeacon() {}}, kept = v => ({getItem: () => v});
+  for (const host of ['citymeter.pages.dev', 'trial.citymeter.pages.dev']) assert.equal(silence({host, nav}), '');
+  for (const host of ['montri-th.github.io', 'localhost', '', 'citymeter.pages.dev.example.com', 'notcitymeter.pages.dev']) assert.equal(silence({host, nav}), 'elsewhere', host);
+  const host = 'citymeter.pages.dev';
+  assert.equal(silence({host, nav: {}}), 'elsewhere'); assert.equal(silence({host, nav: {...nav, webdriver: true}}), 'elsewhere');
+  assert.equal(silence({host, nav: {...nav, globalPrivacyControl: true}}), 'asked'); assert.equal(silence({host, nav: {...nav, doNotTrack: '1'}}), 'asked');
+  assert.equal(silence({host, nav, storage: kept('off')}), 'off'); assert.equal(silence({host, nav, storage: kept(null)}), ''); assert.equal(silence({host, nav, storage: {getItem() { throw new Error('blocked'); }}}), '');
+  assert.equal(OFF_KEY, 'citymeter:count');
+  assert.equal(reachedBy({referrer: 'https://citymeter.pages.dev/hotel/', host}), 'inside'); assert.equal(reachedBy({referrer: 'https://example.com/a', host, open: true}), 'link');
+  assert.equal(reachedBy({referrer: 'https://example.com/a', host}), 'outside'); assert.equal(reachedBy({referrer: 'not an address', host}), 'outside'); assert.equal(reachedBy(), 'outside');
+  assert.deepEqual([1, 2, 7, 8, 30].map(cameWord), ['first', 'again', 'again', 'often', 'often']);
+  for (const w of [reachedBy(), cameWord(1)]) assert.ok([...COUNT_WORDS.from, ...COUNT_WORDS.came].includes(w));
+});
+
+test('counting: one line when the page is left, with no name, no word typed and no address in it; the reader is told on the page and can turn it off', () => {
+  const listeners = {}, on = (type, fn) => (listeners[type] ||= []).push(fn), fire = (type, event = {}) => (listeners[type] || []).forEach(fn => fn(event));
+  const sent = []; let now = 1000; const kept = {};
+  const doc = {visibilityState: 'visible', referrer: 'https://example.com/private?q=secret', addEventListener: on, getElementById: () => null};
+  const win = {location: {hostname: 'citymeter.pages.dev', host: 'citymeter.pages.dev', pathname: '/bank/', search: '?at=BKK&q=secretword&e=branch:SCB-0001', href: 'https://citymeter.pages.dev/bank/'},
+    navigator: {sendBeacon: (path, line) => { sent.push([path, line]); return true; }}, localStorage: {getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; }, removeItem: k => { delete kept[k]; }},
+    matchMedia: () => ({matches: true}), addEventListener: on};
+  takeCounts();
+  const c = installCount({doc, win, clock: () => now}); assert.ok(c, 'the site counts');
+  now += 61000; tally('keep'); doc.visibilityState = 'hidden'; fire('visibilitychange'); fire('pagehide');
+  assert.equal(sent.length, 1, 'once, also where the browser says it twice'); assert.equal(sent[0][0], '/_count');
+  const line = readLine(sent[0][1], ['bank']); assert.ok(line, 'the site can read it'); assert.equal(line.stay, 60); assert.equal(line.counts.keep, 1); assert.equal(line.view, 1); assert.equal(line.screen, 'phone'); assert.equal(line.came, 'first');
+  assert.doesNotMatch(sent[0][1], /secret|SCB|BKK|example|http|0001/);
+  doc.visibilityState = 'visible'; fire('visibilitychange'); now += 5000; doc.visibilityState = 'hidden'; fire('visibilitychange'); assert.equal(sent.length, 1, 'a glance that adds nothing sends nothing');
+  doc.visibilityState = 'visible'; fire('visibilitychange'); now += 8000; tally('share'); doc.visibilityState = 'hidden'; fire('visibilitychange'); assert.equal(readLine(sent[1][1], ['bank']).view, 0, 'the same view is not a second one');
+  kept[OFF_KEY] = 'off'; doc.visibilityState = 'visible'; fire('visibilitychange'); now += 90000; tally('open'); doc.visibilityState = 'hidden'; fire('visibilitychange'); assert.equal(sent.length, 2, 'turned off'); assert.deepEqual(takeCounts(), {});
+  assert.equal(installCount({doc, win: {...win, location: {...win.location, hostname: 'montri-th.github.io', host: 'montri-th.github.io'}}}), null, 'a copy elsewhere counts nothing and says nothing');
+  const w = countWords(); assert.equal(w.yes.length, 3); for (const t of [w.line, w.open, w.title, w.why, ...w.yes, w.no, w.on, w.off, w.asked, w.stop, w.again]) assert.ok(t.length > 3);
+  assert.match(w.no, /IP/); assert.match(w.no, /คุกกี้|cookie/);
+  const src = readFileSync(new URL('count.js', SHELL), 'utf8') + readFileSync(new URL('tally.js', SHELL), 'utf8');
+  assert.doesNotMatch(src, /document\.cookie|userAgent|randomUUID|getRandomValues|Math\.random/); assert.equal((src.match(/sendBeacon\(/g) || []).length, 1, 'one place sends');
+  assert.match(readFileSync(new URL('header.js', SHELL), 'utf8'), /installCount\(\{doc, win\}\)/, 'every page counts, and every page says so');
+});
+
+test('public files say in short what was asked for: none quotes the owner, in his own words or as a field of them (0.12.0)', () => {
+  const CUE = /(?:\b[Oo]wner(?:['’]s)?(?: words?| said| wrote| asked)?|เจ้าของ(?:บอก|สั่ง|พูด|เขียน|ถาม|ตอบ)?(?:ว่า)?)\s*[:：]?\s*“[^”\n]{25,}”/;
+  const SPOKEN = /“[^”]{0,400}(?:[ก-๙]ครับ|นะครับ|หน่อย(?=[\s”])|อยากให้|พี่ช่วย|มั้ย|ด้วยนะ(?=[\s”])|ละกัน)[^”]{0,400}”/;
+  const FIELD = /(?:\b[Oo]wner|เจ้าของ)[^\n]{0,60}VERBATIM|VERBATIM[^\n]{0,60}(?:\b[Oo]wner|เจ้าของ)|"owner_?[wW]ords"/;
+  assert.match('(owner 2026-01-01 10:00: approved)', /owner/); for (const bad of ['owner: “' + 'ก'.repeat(30) + '”', '“ขอดูอีกรอบ' + 'หน่อย”', '"owner' + '_words": ""']) assert.ok(CUE.test(bad) || SPOKEN.test(bad) || FIELD.test(bad), bad);
+  const skip = new Set(['.git', 'node_modules', 'assets', 'data', 'vendor', 'evidence', 'dist', '.cache', '.handoff-stage']), root = new URL('../', import.meta.url), found = [];
+  const walk = (dir, rel) => { for (const e of readdirSync(dir, {withFileTypes: true})) {
+    if (e.isDirectory()) { if (!skip.has(e.name)) walk(new URL(`${encodeURIComponent(e.name)}/`, dir), `${rel}${e.name}/`); continue; }
+    if (!/\.(md|txt|js|mjs|py|json|css|html)$/.test(e.name) || /^tests\/(shell|publication-hygiene)\.test\.js$/.test(rel + e.name)) continue;
+    const text = readFileSync(new URL(encodeURIComponent(e.name), dir), 'utf8'); if (text.length > 4e6) continue;
+    for (const x of [CUE, SPOKEN, FIELD]) if (x.test(text)) found.push(rel + e.name);
+  } };
+  walk(root, ''); assert.deepEqual(found, [], 'write what was asked for in short, without quotation marks');
 });

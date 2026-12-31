@@ -4,7 +4,7 @@
  * One button beside the area path, on every page. On a phone it opens the phone's own share sheet; elsewhere a small
  * dialog with the picture, the name and the line the other person will see, the link with a copy button, and LINE and
  * Facebook. The link is the short, lasting one of the view (js/shell/links.js); a view shaped by filters sends its full
- * address, so what was seen is what opens. Nothing is sent by this page: the reader's own app sends it.
+ * address, so what was seen is what opens. Nothing of the link is sent by this page: the reader's own app sends it.
  *
  * Part of the shared CityMETER demo shell: edit it in every repository at once (js/shell/manifest.json).
  */
@@ -12,6 +12,7 @@ import {LANG} from './i18n.js';
 import {permalink, picturePath, SITE} from './links.js';
 import {currentDemo} from './datasets.js';
 import {onAddress} from './url.js';
+import {tally} from './tally.js';
 
 const L = (th, en) => (LANG === 'en' ? en : th);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -73,8 +74,10 @@ export function installShare({doc = document, win = window} = {}) {
       if (event.target === dialog) { dialog.close(); return; }
       const what = event.target.closest('[data-share]')?.dataset.share;
       if (what === 'close') dialog.close();
+      if (what === 'line' || what === 'facebook') tally('send');
       if (what === 'copy') {
         const done = await copy(dialog.querySelector('input').value, doc, win);
+        if (done) tally('send');
         dialog.querySelector('.share-said').textContent = done ? L('คัดลอกแล้ว', 'Copied') : L('คัดลอกไม่ได้ กดค้างที่ลิงก์เพื่อคัดลอกเอง', 'Could not copy: select the link and copy it');
       }
     });
@@ -93,9 +96,10 @@ export function installShare({doc = document, win = window} = {}) {
   }
 
   async function open() {
+    tally('share');
     const p = parcel(), touch = win.matchMedia?.('(pointer: coarse)').matches;
     if (touch && typeof win.navigator.share === 'function') {
-      try { await win.navigator.share({title: p.title, text: p.title, url: p.url}); return; }
+      try { await win.navigator.share({title: p.title, text: p.title, url: p.url}); tally('send'); return; }
       catch (e) { if (e?.name === 'AbortError') return; }      // the reader closed the sheet
     }
     if (!dialog) build();

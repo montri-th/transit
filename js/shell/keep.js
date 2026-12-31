@@ -3,7 +3,8 @@
  *
  * After the answer, one invitation at a time, for what the reader is doing just then (`momentOf`): keep this place, keep
  * another, compare the two, send the comparison, come back to what was kept, go on in CityMETER, talk to the team. What
- * the reader puts in stays in this browser (localStorage) and is never sent anywhere; every demo of the site reads the
+ * the reader puts in stays in this browser (localStorage) and is never sent anywhere (only how many times something was kept or
+ * compared is counted, js/shell/tally.js); every demo of the site reads the
  * same list. A page that cannot store simply shows no invitation to keep.
  *
  * The comparison reads the same packs as the market section (data/market of Administrative Area): people living, students,
@@ -18,6 +19,7 @@ import {subjectOf, SITE} from './links.js';
 import {onAddress, openAddress} from './url.js';
 import {MARKET_BASE, MARKET_SCHEMA, decodePoints, within, openRecord, fieldValue, placeOf, viewNow} from './market.js';
 import {decodeHomes, homesPath, peopleWithin, roundPeople} from './residents.js';
+import {tally} from './tally.js';
 
 export const KEPT_KEY = 'citymeter:kept', VISITS_KEY = 'citymeter:visits', MAX_KEPT = 12, CONTACT = 'hello@landometer.com';
 const L = (th, en) => (LANG === 'en' ? en : th);
@@ -212,7 +214,7 @@ export function installKeep({doc = document, win = window, share = null} = {}) {
   function toggle() {
     const item = now();
     if (!item) return;
-    if (store.has(item)) store.remove(item); else store.add(item);
+    if (store.has(item)) store.remove(item); else { store.add(item); tally('keep'); }
     if (!store.has(item)) setFlag('compared', '');
     draw();
     const live = doc.getElementById('announcement');
@@ -222,6 +224,7 @@ export function installKeep({doc = document, win = window, share = null} = {}) {
 
   /* the comparison, in a dialog of its own */
   async function compare(items) {
+    tally('compare');
     if (!dialog) {
       dialog = doc.createElement('dialog');
       dialog.className = 'compare-dialog'; dialog.setAttribute('aria-labelledby', 'compare-title');
@@ -229,12 +232,13 @@ export function installKeep({doc = document, win = window, share = null} = {}) {
       dialog.addEventListener('click', async event => {
         if (event.target === dialog) { dialog.close(); return; }
         const b = event.target.closest('[data-next]');
+        if (event.target.closest('a[href^="mailto:"]')) tally('team');
         if (b?.dataset.next === 'close') dialog.close();
         if (b?.dataset.next === 'send') {
           const url = compareLink(demo.path, dialog.items), title = dialog.items.map(x => x.t).join(L(' เทียบกับ ', ' and '));
-          if (win.matchMedia?.('(pointer: coarse)').matches && win.navigator.share) { try { await win.navigator.share({title, text: title, url}); return; } catch (e) { if (e?.name === 'AbortError') return; } }
+          if (win.matchMedia?.('(pointer: coarse)').matches && win.navigator.share) { try { await win.navigator.share({title, text: title, url}); tally('send'); return; } catch (e) { if (e?.name === 'AbortError') return; } }
           let done = false;
-          try { await win.navigator.clipboard.writeText(url); done = true; } catch { done = false; }
+          try { await win.navigator.clipboard.writeText(url); done = true; tally('send'); } catch { done = false; }
           dialog.querySelector('.share-said').textContent = done ? L('คัดลอกลิงก์ของการเทียบนี้แล้ว', 'The link to this comparison is copied') : url;
         }
       });
@@ -261,7 +265,9 @@ export function installKeep({doc = document, win = window, share = null} = {}) {
   }
 
   section.addEventListener('click', event => {
-    const b = event.target.closest('[data-next]'), what = b?.dataset.next, list = store.list();
+    const b = event.target.closest('[data-next]'), what = b?.dataset.next, list = store.list(), way = event.target.closest('a[href]')?.href || '';
+    if (way) tally(way.startsWith('mailto:') ? 'team' : /^https:\/\/(www\.)?landometer\.com\//.test(way) ? 'more' : 'next');
+    if (what === 'find' || what === 'open-last' || what === 'open-fresh') tally('next');
     if (what === 'keep') toggle();
     if (what === 'hush') { setFlag('closed', `${flag('closed')} ${section.dataset.moment}`.trim()); draw(); (keepButton.hidden || !keepButton.isConnected ? doc.getElementById('panel-view') : keepButton)?.focus?.({preventScroll: true}); }
     if (what === 'find') find();

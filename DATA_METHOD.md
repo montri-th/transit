@@ -65,7 +65,7 @@
 
 ## 7. สีของสาย — ข้อยกเว้นจาก LDS ที่เจ้าของอนุมัติแล้ว (31 ต.ค. 2569)
 
-ชื่อสายในไทยระบุสีอยู่แล้ว (สายสีน้ำเงิน สายสีม่วง …) การวาดสายด้วยสีที่ขัดกับชื่อทำให้อ่านผิด จึงให้ **สีของสายเป็นสีอัตลักษณ์ของบุคคลที่สาม** ไม่ใช่ categorical palette ของ LDS และมีแหล่งกำกับรายสาย (Owner-stated: “เห็นด้วย” 31 ต.ค. 2569):
+ชื่อสายในไทยระบุสีอยู่แล้ว (สายสีน้ำเงิน สายสีม่วง …) การวาดสายด้วยสีที่ขัดกับชื่อทำให้อ่านผิด จึงให้ **สีของสายเป็นสีอัตลักษณ์ของบุคคลที่สาม** ไม่ใช่ categorical palette ของ LDS และมีแหล่งกำกับรายสาย (Owner-stated: เห็นชอบให้ใช้สีประจำสายตามอัตลักษณ์ผู้ให้บริการ 31 ต.ค. 2569):
 
 1. ลำดับแรก: แท็ก `colour` ของ route relation ใน OpenStreetMap (§8) — `lines[].colorBasis` = `osm_route_colour` พร้อมรหัส relation
 2. ระหว่างยังไม่มีข้อมูล OSM: ใช้ token ของ LDS categorical series (fill หรือ ink) ที่ใกล้ตระกูลสีในชื่อสาย (`colorBasis` = `lds-series-fallback`, `colorToken` เช่น `series-8-ink` สำหรับสายสีน้ำเงิน) ซึ่งเปลี่ยนตามธีมตามกติกา LDS — เป็นสีแทน ไม่ใช่สีทางการ สายสีทองกับสายสีเหลืองใช้ token เดียวกัน (อยู่ห่างกันและไม่บรรจบกัน) สายสีส้มกับสายสีแดงอ่อนก็เช่นกัน และสายสีม่วงไม่มีตระกูลสีที่ตรงใน series ชุดนี้ (ใช้โทน slate)
@@ -138,7 +138,7 @@ npm test
 
 ## 12. โลโก้ผู้ให้บริการราง (รุ่น 0.4.0, 26 พ.ย. 2569)
 
-เจ้าของ 26 พ.ย. 2569 06:14 คำต่อคำ: “เช็คหน่อยว่า โลโก้ขึ้นหรือยัง ใน web demo ทุกๆ dataset รวม transit ด้วย … แก้จุดที่แก้ง่ายก่อน”
+เจ้าของ 26 พ.ย. 2569 06:14: ตรวจโลโก้ทุกเดโมรวม Transit เริ่มแก้ส่วนที่ทำได้ง่าย
 
 - แหล่ง: คลังโลโก้ของทีมวิจัย Transit (priority review 9 พ.ย. 2569) — manifest และไฟล์อยู่นอก repo เผยแพร่เฉพาะ SHA-256 ของ manifest (`data/operator-logos.json` → `meta.manifestSha256`) และ URL หน้าเว็บสาธารณะของเจ้าของเครื่องหมาย
 - ใช้เฉพาะ mapping ที่ `result = collected` และ `logo_role = brand_primary` ที่ไฟล์มี SHA-256 ตรง manifest (หาไฟล์ด้วย SHA-256 ไม่ใช่ชื่อไฟล์) — ได้ 11 จาก 11 แต่เก็บ 5 ไฟล์ของ 4 หน่วยงานที่ระบบในเดโมอ้าง (`systems[].operatorId`: BTSC, BEM, MRTA, SRTET) อีก 6 (ขสมก., ไทยสมายล์บัส, นครชัยแอร์, บขส., ร.ฟ.ท., เรือไทยสมายล์) ยังไม่มีที่แสดง เพราะชั้นขนส่งอื่นไม่มีรหัสผู้ให้บริการ
@@ -178,4 +178,8 @@ node --test tests/operator-logos.test.js
 
 - **A name typed.** The list under the search box is made in the browser from the data of this page (`js/find.js`) and from the names of provinces, districts and subdistricts of CityMETER · Administrative Area (`data/market/names.json`). A name written another way, on the other keyboard layout or with a word one or two keys off is still found; a guess stands apart under its own heading. A press opens the view the name means, and nothing in the data changes.
 - **People round a point.** About how many people live within a distance of a point comes from CityMETER · Resident: the registered people of November 2026, shared over the buildings that should be homes, in squares of about 180 m. It is an estimate, rounded to two figures. It says nothing about who passes by, who buys, or tenants and workers registered elsewhere.
-- **Kept places.** A place kept with «เก็บ» stays in the reader's own browser. Nothing is sent anywhere.
+- **Kept places.** A place kept with «เก็บ» stays in the reader's own browser; which place it is, is never sent.
+
+## Counting the use of the page (release 0.5.16)
+
+When the page is left, one line of numbers goes to citymeter.pages.dev itself: which page, its language, a small or a wide screen, opened from another page of the site, by a link or by itself, first time, again or often, the seconds it was on screen, and how many times something was opened, found by typing, shared, kept, compared or followed (`js/shell/tally.js` holds the whole list). There is no name of a place in it, no words typed, no address, no code for a reader or a device, and no cookie; nothing ties one line to another. The lines are kept for up to three months, and totals after that. A line under the answer says so and turns it off for that browser; a browser that asks not to be tracked is not counted, and neither is a copy of the page on another site.
