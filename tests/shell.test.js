@@ -19,7 +19,7 @@ import {terrainChips} from '../js/shell/terrain.js';
 import {DEMOS, GROUPS, demoUrl, demoPath, hubUrl} from '../js/shell/datasets.js';
 import {demoHref, currentDemo, pickerList, placeLevel, hubHref, languageLink, updateLanguageLink, PHONE_QUERY} from '../js/shell/header.js';
 import {NAV_ICON_CONTRACT, CONTROL_GLYPHS, CONTROL_ICON_CONTRACT, keepScore, planToolbar, PHONE_QUERY as TOOLBAR_PHONE_QUERY} from '../js/shell/navigation.js';
-import {installVenueCampus, installSiteCampus, CAMPUS_LAYER, sitesFrom, siteInRing, campusRow, CAMPUS_MIN_ZOOM, SITE_MAX_M, installPlaceBuildings, buildingWords, PLACE_LAYER, PLACE_GROUND_LAYER, tileBox} from '../js/shell/venue-campus.js';
+import {installVenueCampus, installSiteCampus, CAMPUS_LAYER, sitesFrom, siteInRing, campusRow, CAMPUS_MIN_ZOOM, SITE_MAX_M, installPlaceBuildings, buildingWords, PLACE_LAYER, PLACE_GROUND_LAYER, tileBox, shapeParts} from '../js/shell/venue-campus.js';
 import {lonLatToTile, lonLatToTileUnits} from '../js/shell/mvt.js';
 import {inTime, CM_WAIT_MS, CM_GIVE_UP_MS} from '../js/shell/building-units.js';
 import {createSubareaStore, decodeProvince, assignSubareas, openedBy, outerEdge, areaBounds, areaPoints, areaName, areaText, densityText, densityPer, shareText, boundaryText, levelWord, subareaNames,
@@ -33,7 +33,9 @@ import {createStore, itemOf, momentOf, offersCompare, comparable, rankRows, sayD
 import {decodeHomes, peopleWithin, roundPeople, HOMES_SCHEMA} from '../js/shell/residents.js';
 import {nearestFirst, LIT_LAYER} from '../js/shell/lit-places.js';
 import {figure, among, ruler} from '../js/shell/brief.js';
-import {ZONED, ZONES_SCHEMA, ZONE_ID, zoneOpen, watchZone, zonesPath, decodeZones, ringOf, zoneAt, zoneOf, inArea, readZone, sayGathering, unitOf} from '../js/shell/zones.js';
+import {createZones, ZONED, ZONES_SCHEMA, ZONE_ID, zoneOpen, watchZone, zonesPath, decodeZones, ringOf, zoneAt, zoneOf, inArea, readZone, sayGathering, unitOf, readWhy, readAsked, sayRule, zoneRoom, inOpenZone} from '../js/shell/zones.js';
+import {twoPointBearing} from '../js/shell/camera.js';
+import {CLUSTERED, CLUSTERS_SCHEMA, clustersPath, decodeClusters, reaching, readCluster, sayCluster, sayChange} from '../js/shell/clusters.js';
 import {COUNT_PATH, ACTIONS, WORDS as COUNT_WORDS, tally, takeCounts, lineOf, readLine} from '../js/shell/tally.js';
 import {OFF_KEY, silence, reachedBy, cameWord, countWords, installCount} from '../js/shell/count.js';
 import {pageLanguage, languageHref, translate, translateIn, translateAttributes, registerDictionary, registerNames, keepThai, englishDate, cutName, nameAndPlace, LANG} from '../js/shell/i18n.js';
@@ -2592,7 +2594,7 @@ test('zones: a pack is read as records; a point stands in a neighbourhood or has
   assert.deepEqual([zoneAt(data, 100.51, 13.74).within, zoneAt(data, 100.51, 13.74).zone.id], [true, a.id]); const far = zoneAt(data, 100.52, 13.74); assert.equal(far.within, false); assert.ok(Math.abs(far.m - 1081) < 5);
   assert.equal(zoneOf(data, a.id), a); assert.equal(zoneOf(data, 'Zzzzzzzzz'), null); assert.equal(zoneOf(data, 'nonsense'), null); assert.ok(ZONE_ID.test(b.id));
   assert.deepEqual(inArea(data.zones, 'TH').length, 2); assert.deepEqual(inArea(data.zones, 'BKK/D/1013').map(z => z.id), [a.id]); assert.deepEqual(inArea(data.zones, 'BKK/S/101101').map(z => z.id), [b.id]); assert.deepEqual(inArea(data.zones, 'CMI'), []);
-  assert.throws(() => decodeZones({schema: 'x'})); assert.equal(zonesPath('bank'), 'market/zones/bank.json'); assert.equal(ZONED.length, 25); assert.ok(!ZONED.includes('opticalshops'), 'Optical Shops keeps its own groups');
+  assert.throws(() => decodeZones({schema: 'x'})); assert.equal(zonesPath('bank'), 'market/zones/bank.json'); assert.equal(ZONED.length, 31); for (const id of ['opticalshops', 'touristdestination', 'artsedutainment', 'hospital', 'condominium', 'housingestate']) assert.ok(ZONED.includes(id), id); assert.ok(!ZONED.some(id => CLUSTERED.includes(id)), 'a kind gathers in neighbourhoods or in clusters');
 });
 
 test('zones: a neighbourhood is told by how its shops gather, what stands there and what is changing — an observation, never a cause; a borrowed name says it is a draft', () => {
@@ -2605,6 +2607,75 @@ test('zones: a neighbourhood is told by how its shops gather, what stands there 
   for (const text of [th.gather, th.norm, th.change, sayGathering(data, {cfg})]) assert.doesNotMatch(text, /เพราะ|สาเหตุ|ยอดขาย|ลูกค้า/);
 });
 
+test('zones: what stands round the shops of a kind is set against other businesses beside them; only what differs is shown, and never as a cause', () => {
+  const why = rows => ({...ZONES(), why: {n: 2, shops: 500, inCentre: 20, fields: ['what', 'mine', 'others', 'more', 'z'], rows}, asked: [['far', 'เดินมาไม่เกิน 10 นาที', 'Walk ten minutes or less', 'ลูกค้า 400 คน', 'แหล่ง ก', '2024', 'ไทย', 'Thailand', 'https://example.org/a']]});
+  const cfg = {th: 'ร้านทอง', en: 'Gold shops'}, data = decodeZones(why([['students', 2060, 817, 1, 9], ['market', 39.8, 25.1, 1, 6], ['old', 12.2, 12.3, 1, 3], ['road', 10, 24, -1, 4]]));
+  const th = readWhy(data, {cfg}), en = readWhy(data, {lang: 'en', cfg});
+  assert.deepEqual(th.rows.map(r => [r.what, r.mine, r.others, r.more]), [['students', '2,100', '820', true], ['market', '40%', '25%', true], ['road', '10%', '24%', false]], 'two figures that read the same are not a difference');
+  assert.deepEqual([th.rows[0].own, th.rows[0].other < 0.5], [1, true]); assert.match(en.title, /gold shops have round them/); assert.match(th.note, /ไม่ได้พิสูจน์/); assert.match(en.note, /not why they came/);
+  assert.match(readWhy(decodeZones(why([])), {cfg}).note, /ไม่พบอะไรรอบ ๆ ที่ต่างชัด/); assert.equal(readWhy(decodeZones(ZONES()), {cfg}), null);
+  assert.deepEqual(readAsked(data).map(g => [g.title, g.rows[0].text, g.rows[0].whom, g.rows[0].from]), [['มาจากไหน ไกลแค่ไหน', 'เดินมาไม่เกิน 10 นาที', 'ลูกค้า 400 คน', 'แหล่ง ก · 2024 · ไทย']]); assert.equal(readAsked(data, 'en')[0].rows[0].from, 'แหล่ง ก · 2024 · Thailand'); assert.deepEqual(readAsked(decodeZones(ZONES())), []);
+  assert.equal(sayRule(data, {cfg}), ''); assert.match(sayRule({dataset: 'housingestate', rule: {spot: 4, standIns: 120, sameSpot: 30}}, {cfg: {th: 'โครงการจัดสรร'}}), /120 โครงการที่หมุดเป็นจุดแทนพื้นที่ \(จุดเดียวมีเกิน 4 รายการ\).*รวม 30 รายการ/);
+  assert.match(sayRule({dataset: 'hospital', rule: {weigh: 200}}, {lang: 'en', cfg: {en: 'Hospitals'}}), /200 beds or more/); assert.match(sayRule({dataset: 'artsedutainment', rule: {waiting: 700}}, {cfg: {th: 'แหล่งเรียนรู้'}}), /700 แห่งใช้จุดที่ยังรอตรวจ/);
+  const hospital = {...ZONES(), dataset: 'hospital'}; Object.assign(hospital.zones[1], {6: 'p', 4: 'รอบโรงพยาบาลหนึ่ง', 5: 'Round Hospital One', 10: null, 11: [['โรงพยาบาลหนึ่ง', 0, 'Hospital One']]});
+  const r = readZone(decodeZones(hospital), decodeZones(hospital).zones[1], {lang: 'en', cfg: {en: 'Hospitals'}}); assert.deepEqual(r.brands, [{name: 'Hospital One', n: ''}]); assert.equal(r.draft, 'Draft name, after its largest hospital'); assert.equal(r.lead.what, 'hospitals');
+});
+
+/** Two clusters, as data/market/clusters/<dataset>.json of Administrative Area writes them. */
+const CLUSTERS = company => ({schema: CLUSTERS_SCHEMA, dataset: company ? 'company' : 'factory', asOf: company ? '2026-11' : '2026-10-01', counted: 100, read: 80, inside: 30, years: company ? [2025, 2026] : undefined,
+  rule: company ? {nearM: 3500, lift: 1.35, least: 20, mostM: 8000} : {nearM: 6000, nearFarmM: 12000, lift: 1.5, least: 8, mostM: 15000, mostFarmM: 30000}, stages: company ? null : [['raw', 'วัตถุดิบ', 'Raw material'], ['part', 'ชิ้นส่วน', 'Parts'], ['final', 'สินค้าสำเร็จ', 'Finished goods']],
+  groups: [{id: 'a', th: 'ยานยนต์', en: 'Vehicles', n: 60, clusters: 1, inside: 20, stages: company ? null : [0, 40, 20]}, {id: 'b', th: 'อาหาร', en: 'Food', n: 20, clusters: 1, inside: 10, stages: company ? null : [10, 0, 10]}], note: ['อ่านจากทะเบียน', 'Read from the register'], apart: ['งานซ่อมไม่นับ', 'Repair is left out'],
+  fields: ['id', 'province', 'district', 'subdistrict', 'name', 'nameEn', 'lon', 'lat', 'group', 'n', 'size', 'lift', 'share', 'stages', 'largest', 'beside', 'estates', 'people', 'change', 'years', 'km2', 'areas', 'ring'],
+  clusters: [['Zw4rm19tp', 'SKN', '7401', '740117', 'เมืองสมุทรสาคร', 'Mueang Samut Sakhon', 100.268, 13.545, 'a', 20, company ? null : 5000, 6.9, 33.3, company ? null : [0, 20, 0], company ? [] : [['บริษัทหนึ่ง', 3000, 2], ['บริษัทสอง', 900, 1]], [['b', 7], ['gone', 3]], [['นิคมหนึ่ง', 'Estate One']], 360000, ['S', 5.8, -3.4], company ? [12, 8] : null, 523, ['740117', '730101'], "wkzrAgtmdR?oKoK??nK wbfsAwwreR?oKoK??nK"],
+    ['Zw4rx0000', 'BKK', '1011', '101101', 'ลาดกระบัง', '', 100.7, 13.8, 'b', 10, null, 2, 50, company ? null : [10, 0, 0], [], [], [], null, null, company ? [1, 9] : null, 84, ['101101'], "wbfsAwwreR?oKoK??nK"]]});
+
+test('clusters: a cluster is told by how thick it is, which steps of its chain stand there and what is changing; it reaches into every area it covers', () => {
+  const data = decodeClusters(CLUSTERS()), [a, b] = data.clusters, digits = {74: 'SKN', 73: 'NPT', 10: 'BKK'};
+  assert.throws(() => decodeClusters({schema: 'x'})); assert.deepEqual([clustersPath('factory'), clustersPath('industrialestate'), clustersPath('company')], ['market/clusters/factory.json', 'market/clusters/factory.json', 'market/clusters/company.json']);
+  assert.deepEqual(['TH', 'SKN', 'NPT', 'NPT/D/7301', 'NPT/D/7302', 'SKN/S/740117', 'CMI'].map(at => reaching(data.clusters, at, digits).length), [2, 1, 1, 1, 0, 1, 0], 'a cluster of two provinces is found from both');
+  const th = readCluster(data, a), en = readCluster(data, a, 'en');
+  assert.deepEqual([th.name, th.group, th.n, th.unit, th.size, th.wide], ['เมืองสมุทรสาคร', 'ยานยนต์', '20', 'โรงงาน', 'คนงาน 5,000 คนตามทะเบียน', '2 ตำบลหรือแขวงที่ติดกัน รวม 523 ตร.กม.']); assert.equal(readCluster(data, b, 'en').wide, 'one subdistrict, 84 sq km');
+  assert.match(th.thick, /6\.9 เท่าของทั้งประเทศ และ 33\.3%/); assert.deepEqual(th.stages.map(s => [s.name, s.n, s.share, s.usual]), [['ชิ้นส่วน', 20, 100, 67]]); assert.deepEqual(en.missing, ['Finished goods'], 'a step the country has and this place has not');
+  assert.deepEqual(th.largest, [{name: 'บริษัทหนึ่ง', workers: '3,000 คน · 2 โรงงาน'}, {name: 'บริษัทสอง', workers: '900 คน'}]); assert.deepEqual(th.beside, [{name: 'อาหาร', n: '7'}]); assert.deepEqual(en.estates, ['Estate One']);
+  assert.equal(th.change, 'คนในทะเบียนของตำบลนี้ +5.8% จาก ธ.ค. 2561 ถึงล่าสุด และคาดว่า −3.4% ถึง ธ.ค. 2573'); assert.equal(sayChange(null, 'BKK'), ''); assert.match(sayChange(['D', -2, null], 'BKK'), /เขตนี้ −2%/); assert.equal(sayChange(['C', 2.1, null], 'SKN'), 'คนในทะเบียนของพื้นที่ทั้งหมดนี้ +2.1% จาก ธ.ค. 2561 ถึงล่าสุด'); assert.match(sayChange(['C', 2.1, -1], 'SKN', 'en'), /of this whole area: \+2\.1% since December 2018, and −1% expected/);
+  for (const lang of ['th', 'en']) assert.match(sayCluster(data, lang), lang === 'en' ? /does not say that they trade/ : /ไม่ได้แปลว่าซื้อขายกัน/);
+  const firms = decodeClusters(CLUSTERS(true)), c = readCluster(firms, firms.clusters[0], 'en'); assert.deepEqual(c.years, [{year: 2025, n: 12, part: false}, {year: 2026, n: 8, part: true}]); assert.deepEqual([c.unit, c.size, c.stages, c.missing], ['new companies', '', [], []]); assert.match(sayCluster(firms), /ตั้งแต่ปี 2568 ตามที่ตั้งที่จดทะเบียน/);
+});
+
+test('a neighbourhood whose files do not come is asked for once, not again and again by the page itself', async () => {
+  const kept = {document: globalThis.document, location: globalThis.location}, el = () => ({className: '', dataset: {}, classList: {toggle() {}}, addEventListener() {}, setAttribute() {}, querySelector: () => null, remove() {}, prepend() {}, isConnected: true});
+  try {
+    globalThis.document = {title: 'x', createElement: el, querySelector: () => null, documentElement: {dataset: {}}}; globalThis.location = {search: '?z=Zw4rm19tp'};
+    for (const dataset of ['goldshops', 'factory']) {
+      let n = 0; const zones = createZones({fetchJSON: async () => { if (++n > 20) throw new Error('asked without end'); throw new Error('404'); }, dataset, pack: async () => { if (++n > 20) throw new Error('asked without end'); return null; }});
+      const panel = el(); zones.after(panel, {province: 'SKN'}); for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 1));
+      zones.after(panel, {province: 'SKN'}); for (let i = 0; i < 10; i++) await new Promise(r => setTimeout(r, 1));
+      assert.equal(n, 2, `${dataset}: the index and the pack, once each`); assert.equal(zones.now(), null);
+    }
+  } finally { for (const k of Object.keys(kept)) if (kept[k] === undefined) delete globalThis[k]; else globalThis[k] = kept[k]; }
+});
+
+test('an open neighbourhood stands clear of the legend, above it or beside it, and on a phone above its card; the buttons of the card are never hidden', () => {
+  const kept = globalThis.document, box = {left: 0, right: 928, top: 48, bottom: 626, width: 928, height: 578}, legend = {left: 8, right: 364, top: 434, bottom: 592, width: 356, height: 158}, node = r => ({getBoundingClientRect: () => r});
+  // As MapLibre does: the zoom at which bounds of that many degrees fill what the padding leaves.
+  const map = {getContainer: () => node(box), cameraForBounds: ([[w, s], [e, n]], {padding: p}) => ({zoom: Math.log2(Math.min((box.width - p.left - p.right) / (e - w), (box.height - p.top - p.bottom) / (n - s)))})};
+  try {
+    globalThis.document = {getElementById: id => (id === 'map-legend' ? node(legend) : null)};
+    const wide = zoneRoom(map, [[100, 13], [100.03, 13.002]], {box, legend}), tall = zoneRoom(map, [[100, 13], [100.002, 13.03]], {box, legend});
+    assert.ok(wide.left === 50 && box.bottom - wide.bottom < legend.top, 'a wide one stands above it'); assert.ok(tall.left > legend.right && tall.bottom < 158, 'a long one beside it');
+    assert.deepEqual(zoneRoom(map, [[100, 13], [100.03, 13.002]], {box, legend, low: 190}), {top: 70, left: 50, right: 50, bottom: 240});
+  } finally { if (kept === undefined) delete globalThis.document; else globalThis.document = kept; }
+  let css = ''; try { css = readFileSync(new URL('../market.css', import.meta.url), 'utf8'); } catch { return; /* a page without the section */ }
+  assert.match(css, /\.map-aha\.mz-card \.mz-do \{ display: flex; \}/); assert.match(css, /\.map-panel\.has-zone \.map-dock:has\(> \.mz-card\) \{ display: flex; \}/);
+});
+
+test('buildings no map holds yet stand where the page’s own shapes say, and the camera sees the towers of one place side by side', () => {
+  const box = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]].map(([a, c]) => [100.5 + a / 108000, 13.7 + c / 110600]), tower = i => ({ring: box(0, i * 50, 24, 24), heightM: 120 + i * 40});
+  const parts = shapeParts([tower(0), {ring: box(0, 0, 1, 1)}, tower(1), null]); assert.equal(parts.length, 2); assert.deepEqual(parts.map(p => [p.source, p.height, p.point, Math.round(p.areaM2 / 10)]), [['plan', 120, 0, 58], ['plan', 160, 2, 58]]); assert.deepEqual(shapeParts(null), []);
+  const own = [tower(0), tower(1), tower(2)].map(t => ({ring: t.ring, height: t.heightM})), rings = own.map(o => o.ring), along = b => Math.abs(((b % 180) + 180) % 180 - 90);
+  assert.ok(along(twoPointBearing(rings, 5, [], own)) < 60, 'a row from south to north is looked at from the side'); assert.equal(twoPointBearing(rings, 5, [], own.slice(0, 1)), twoPointBearing(rings, 5, []), 'one building hides nothing of itself');
+});
+
 test('zones: the address says whether a neighbourhood is open, and the page is told when that changes', () => {
   const had = Object.getOwnPropertyDescriptor(globalThis, 'location');
   const at = search => Object.defineProperty(globalThis, 'location', {value: {search}, configurable: true, writable: true});
@@ -2612,6 +2683,7 @@ test('zones: the address says whether a neighbourhood is open, and the page is t
     at('?d=bank'); assert.equal(zoneOpen(), false); at('?d=bank&z=Zw4rqpjec'); assert.equal(zoneOpen(), true); at('?z=nonsense'); assert.equal(zoneOpen(), false);
   } finally { if (had) Object.defineProperty(globalThis, 'location', had); else delete globalThis.location; }
   assert.equal(typeof watchZone, 'function');
+  assert.equal(inOpenZone(100.5, 13.7), true, 'while none is open, every place keeps its tag');
   // Every page that opens neighbourhoods steps back from its own first focus while one is open: the shops it counts are on the map.
   let app = ''; try { app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8'); } catch { /* a page of another build */ }
   const dataset = /createMarket\(\{[^}]*dataset: '([a-z]+)'/.exec(app)?.[1];

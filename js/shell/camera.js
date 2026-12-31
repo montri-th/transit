@@ -284,14 +284,16 @@ export function occlusionScore(rings, obstacles, bearing, pitch = CAMERA.eye.pit
 /**
  * Bearing for a two-point (corner-on) view of rings: the dominant wall direction + 45°. Of the four
  * diagonals, the one where the other drawn buildings (`obstacles`) hide least of the target wins;
- * ties go to the one nearest `current`, so the camera turns as little as possible.
+ * ties go to the one nearest `current`, so the camera turns as little as possible. `own` ([{ring, height}], one per building
+ * of the place): what they hide of each other counts too, so three towers in a row are seen side by side, not one behind the other.
  */
-export function twoPointBearing(rings, current = 0, obstacles = []) {
+export function twoPointBearing(rings, current = 0, obstacles = [], own = []) {
   const wall = wallAzimuth(rings);
   if (wall == null) return norm180(current);
   const candidates = [0, 1, 2, 3].map(k => {
     const b = norm180(wall + 45 + k * 90);
-    return {b, turn: Math.abs(norm180(b - current)), hidden: occlusionScore(rings, obstacles, b)};
+    const among = own.length > 1 ? own.reduce((sum, o) => sum + occlusionScore([o.ring], own.filter(x => x !== o), b), 0) : 0;
+    return {b, turn: Math.abs(norm180(b - current)), hidden: occlusionScore(rings, obstacles, b) + among};
   });
   const least = Math.min(...candidates.map(c => c.hidden));
   const best = candidates.filter(c => c.hidden <= least * 1.05 + 1).sort((a, c) => a.turn - c.turn)[0];
