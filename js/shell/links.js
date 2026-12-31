@@ -34,7 +34,7 @@ const homeOf = (kind, at = null) => (kind === 'area' && at && (at.kind === 'D' |
 export const MAIN_ITEM = Object.freeze({hotel: 'hotel', hospital: 'facility', school: 'school', office: 'office', governmentoffice: 'office', factory: 'factory',
   industrialestate: 'estate', condominium: 'record', housingestate: 'site', artsedutainment: 'place', park: 'park', temple: 'place', marketfoodcourt: 'place',
   touristdestination: 'attraction', shophouserent: 'listing', shophousesale: 'listing', shoppingcenter: 'venue', transit: 'station', university: 'site',
-  landexpropriation: 'decree', company: 'building', road: 'section', landsale: 'plot', condosale: 'listing', condorent: 'listing', housesale: 'listing'});
+  landexpropriation: 'decree', company: 'building', road: 'section', landsale: 'listing', condosale: 'listing', condorent: 'listing', housesale: 'listing'});
 /** Where a demo keeps its brand or its group when that is a filter and no `n`: demo → parameter. */
 const BRAND_FILTER = Object.freeze({grocery: 'f.brand', fitness: 'f.brand', pharmacy: 'f.brand', restaurant: 'f.brand', hotel: 'f.brand'});
 const GROUP_FILTER = Object.freeze({shoppingcenter: 'f.operator', hotel: 'f.chain', factory: 'f.group'});
@@ -42,7 +42,7 @@ const GROUP_FILTER = Object.freeze({shoppingcenter: 'f.operator', hotel: 'f.chai
 const LOOKS = new Set(['d', 'lang', 'v3d', 'cam', 'camx', 'view', 'focus', 'lean', 'retry']);
 
 /** The id of a neighbourhood of one kind of business: Z and the place in eight letters. */
-const ZONE = /^Z[0-9a-z]{8}$/;
+const ZONE = /^[ZA][0-9a-z]{8}$/;      // Z… a neighbourhood of one kind of business, A… a place of shops outside the registry of neighbourhoods (Commercial District)
 const main = demo => MAIN_ITEM[demo] || 'store';
 /** An id in a path: letters of every script are escaped, “:” and “,” stay as they are. */
 const seg = text => encodeURIComponent(text).replace(/%3A/gi, ':').replace(/%2C/gi, ',');

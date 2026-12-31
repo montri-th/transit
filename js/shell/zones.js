@@ -362,13 +362,20 @@ function gatherings({pack, dataset, lang = LANG, setView = () => {}}, partsOf) {
   /** A choice in a list (which value chain, which line of business): the list and the outlines follow it. */
   function change(event) { const b = event.target.closest?.('select[data-mz]'); if (b && P.choose?.(b.value)) { more = false; draw(); paint(); section.querySelector('select[data-mz]')?.focus({preventScroll: true}); } }
   const make = (tag, name) => { const e = document.createElement(tag); e.className = name; e.addEventListener('click', press); e.addEventListener('change', change); if (lang === 'en') e.dataset.i18nSkip = ''; return e; };
+  /** The button that shows the outlines needs the map, and on a link to a place the section can be here first: it is drawn once more when the map comes. */
+  let waiting = 0;
+  function untilMap(left = 60) {
+    if (waiting || mapNow()) return;
+    waiting = setInterval(() => { const map = mapNow(); if (!map && --left) return; clearInterval(waiting); waiting = 0; if (map && !section.querySelector('[data-mz="all"]')) draw(); }, 500);
+    waiting.unref?.();
+  }
   function draw() {
     if (!panel?.isConnected) return;
     section ||= make('section', 'panel-section mz'); sheet ||= make('section', 'panel-section mz mz-sheet');
     const strip = panel.querySelector('.mk-peek'), host = panel.querySelector('.mk-host');
     if (strip) { if (strip.nextElementSibling !== section) strip.after(section); } else if (host) { if (host.previousElementSibling !== section) host.before(section); } else return;
     section.setAttribute('aria-labelledby', 'mz-title');
-    if (state === 'ready') { section.hidden = !view; if (view) section.innerHTML = P.list(); }
+    if (state === 'ready') { section.hidden = !view; if (view) section.innerHTML = P.list(); untilMap(); }
     else if (state === 'idle' && lean() && index !== null) section.innerHTML = '';
     else { section.hidden = state !== 'loading' || !section.innerHTML; }
     if (open && state === 'ready') { sheet.setAttribute('aria-labelledby', 'mz-name'); sheet.innerHTML = P.sheet(); if (panel.firstElementChild !== sheet) panel.prepend(sheet); } else sheet.remove();

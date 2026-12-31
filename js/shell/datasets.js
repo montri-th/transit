@@ -57,6 +57,8 @@
  * Market and Food Court (research.TH.market_food_court; montri-th/marketfoodcourt); Living: Arts and Edutainment
  * (research.TH.arts_edutainment; montri-th/artsedutainment), Park (research.TH.park; montri-th/park), Temple
  * (research.TH.temple; montri-th/temple); every one is on the shell (`at`) with English pages.
+ * Land for Sale (research.TH.land_for_sale; montri-th/landsale), in Land, joins in 0.14.0, 2027-01-01, at the owner's
+ * request: the first of the demos of property on offer.
  * Resident (montri-th/resident: the registered people of every subdistrict placed in the buildings that should be homes;
  * no row in the dataset registry yet) joins in 0.8.1, 2026-12-25, in Living beside Population, at the owner's request.
  * Road Accessibility (registry research.TH.roadaccessibility, group Living with review status needs_review, read 2026-12-25;
@@ -78,6 +80,7 @@ export const DEMOS = Object.freeze([
   {path: 'housingestate', name: 'Housing Estate', group: 'Land', at: true, en: true},
   {path: 'industrialestate', pages: 'factory/industrialestate', name: 'Industrial Estate', group: 'Land', at: true, en: true},
   {path: 'landexpropriation', name: 'Land Expropriation', group: 'Land', at: true, en: true},
+  {path: 'landsale', name: 'Land for Sale', group: 'Land', at: true, en: true},
   {path: 'office', name: 'Office', group: 'Land', at: true, en: true},
   {path: 'shophouserent', name: 'Shophouse for Rent', group: 'Land', at: true, en: true},
   {path: 'shophousesale', name: 'Shophouse for Sale', group: 'Land', at: true, en: true},

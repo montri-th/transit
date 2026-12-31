@@ -237,6 +237,10 @@ html[data-i18n="pending"] #launch-status { visibility: visible; }
 .next-kept button { flex: none; width: 44px; min-height: 44px; border: 0; border-radius: 10px; background: none; color: var(--text-secondary); font: inherit; font-size: 1.125rem; cursor: pointer; }
 .next-kept button:hover { background: var(--surface-soft); }
 /* the line that says the use is counted, and the list behind it (js/shell/count.js, 0.12.0) */
+/* A place is being read (js/shell/parts.js): the answer on view steps back after a quarter of a second, so a quick one shows nothing. */
+#panel .panel-view { transition: opacity .2s ease; }
+#panel[aria-busy="true"] .panel-view { opacity: .55; transition-delay: .25s; }
+body:has(#panel[aria-busy="true"]) { cursor: progress; }
 .count-line { margin: 4px 16px 16px; font-size: .75rem; line-height: 1.7; color: var(--text-secondary); }
 .count-line .link-button { display: inline-block; min-height: 24px; padding: 0 2px; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 @media (pointer: coarse) { .count-line .link-button { min-height: 44px; padding: 0 8px; } }
