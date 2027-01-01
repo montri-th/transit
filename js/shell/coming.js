@@ -1,5 +1,5 @@
 /**
- * citymeter-shell · what opens, grows or closes around the place on screen, to 2030 (0.15.0).
+ * citymeter-shell · what opens, grows or closes around the place on screen, to 2030 (0.15.0; a place names itself “here” in 0.16.0).
  *
  * One list for every demo: Administrative Area's data/market/coming.json (its DATA_METHOD.md, section 29). Stations, roads,
  * shopping centres, hospitals, hotels, estates and offices, each with the year its owner, an agency or the press gave and the page
@@ -127,14 +127,18 @@ export function dayText(date, lang, short = false) {
   const text = /^\d{4}-\d\d-\d\d$/.test(date) ? dateLabel(date, lang) : periodLabel(date, lang);
   return !short ? text : date.length === 4 ? '' : text.replace(/\s\d{4}$/, '');
 }
+/** A name between Thai words: a space where it starts or ends with a Latin letter, a figure or a bracket. */
+const among = name => `${/^[A-Za-z0-9(]/.test(name) ? ' ' : ''}${name}${/[A-Za-z0-9)]$/.test(name) ? ' ' : ''}`;
+/** The kind of a row that is the page's own place: a centre on the page of centres, a hotel on the page of hotels. */
+const OWN = {shoppingcenter: 'centre', hotel: 'hotel', hospital: 'hospital', office: 'office', governmentoffice: 'government', university: 'campus', industrialestate: 'estate', touristdestination: 'venue'};
 const nameOf = ({row, n}, lines, L) => {
   const line = row.kind === 'station' && lines[row.sub], name = L(row.th, row.en);
   return !line ? name : n > 1 ? L(`${line.th} · ${n} สถานี`, `${line.en}: ${n} stations`) : L(`สถานี${name} (${line.th})`, `${name} station (${line.en})`);
 };
 
-function rowHtml(x, doc, {L, lang, ico, view, pressed}) {
+function rowHtml(x, doc, {L, lang, ico, view, pressed, own}) {
   const {row, stand, m, n} = x, seen = row.lon != null || row.line, name = nameOf(x, doc.lines, L), past = ['here', 'gone', 'going', 'left'].includes(stand);
-  const first = doc.point && m != null && m < 60 && row.lon != null ? L('ไม่ถึง 60 ม.', 'under 60 m') : doc.point && m != null ? `${metres(m, L)}${row.lon == null ? '' : ` ${L('ทางทิศ', 'to the ')}${L(...wayTo(view.lon, view.lat, row.lon, row.lat))}`}` : doc.point ? L('ในอำเภอเดียวกัน ยังไม่รู้จุด', 'in the same district, its point is not known') : '';
+  const first = doc.point && m != null && m < 60 && row.lon != null ? (row.kind === OWN[own] ? L('ที่นี่', 'this place') : L('ไม่ถึง 60 ม.', 'under 60 m')) : doc.point && m != null ? `${metres(m, L)}${row.lon == null ? '' : ` ${L('ทางทิศ', 'to the ')}${L(...wayTo(view.lon, view.lat, row.lon, row.lat))}`}` : doc.point ? L('ในอำเภอเดียวกัน ยังไม่รู้จุด', 'in the same district, its point is not known') : '';
   const day = dayText(row.open, lang, !past && stand !== 'late'), due = day && (row.what in WHAT ? L(` · คาดเสร็จ${/^\D/.test(day) && !/^ไตร/.test(day) ? ' ' : ''}${day}`, `, due ${day}`) : L(` · คาดเปิด${/^ไตร/.test(day) ? '' : ' '}${day}`, `, expected ${day}`));
   const told = past ? L(`${STAND[stand][0]} ${day}`, `${STAND[stand][1]} ${day}`) : stand === 'late' ? L(`เดิมบอกไว้${/^ไตร/.test(day) ? '' : ' '}${day}`, `it was given as ${day}`) : stand === 'part' ? L(`${STAND.part[0]} · คาดเปิดครบ${/^ไตร/.test(day) ? day : ` ${day || `ปี ${periodLabel(row.open, 'th')}`}`}`, `${STAND.part[1]}, all of it expected ${day || row.open}`) : L(...(stand === 'said' && row.state === 'approved' ? ['อนุมัติแล้ว ยังไม่พบว่าลงมือ', 'approved, no work seen yet'] : STAND[stand])) + due;
   const line = row.kind === 'station' ? doc.lines[row.sub] : null, done = line?.done && ['building', 'part', 'moved'].includes(stand) ? L(`${line.done[2]}คืบหน้า ${line.done[0].toFixed(1)}% ณ ${dayText(line.done[1], lang)}`, `${line.done[3]} ${line.done[0].toFixed(1)}% done on ${dayText(line.done[1], lang)}`) : '';
@@ -157,9 +161,9 @@ export function sayComing(doc, {lang = 'th', where = ''} = {}) {
   return L(`${at} มี ${num(doc.n)} โครงการที่บอกปี (${sure})${lead}`, `${at}: ${num(doc.n)} ${doc.n === 1 ? 'project gives' : 'projects give'} a year (${sure})${lead}`);
 }
 
-/** The body of the block. `ico(role)` draws a pictogram of the market's set; `view` is the point the distances start at; `pressed` the row on the map. */
-export function comingHtml(doc, {lang = 'th', ico, where = '', view = null, pressed = ''}) {
-  const L = Object.assign((th, en) => (lang === 'en' ? en : th), {t: (th, en) => esc(lang === 'en' ? en : th)}), tools = {L, lang, ico, view, pressed}, opened = doc.past.filter(x => x.stand === 'here'), closed = doc.past.filter(x => x.stand !== 'here');
+/** The body of the block. `ico(role)` draws a pictogram of the market's set; `view` is the point the distances start at; `pressed` the row on the map; `own` the page's dataset. */
+export function comingHtml(doc, {lang = 'th', ico, where = '', view = null, pressed = '', own = ''}) {
+  const L = Object.assign((th, en) => (lang === 'en' ? en : th), {t: (th, en) => esc(lang === 'en' ? en : th)}), tools = {L, lang, ico, view, pressed, own}, opened = doc.past.filter(x => x.stand === 'here'), closed = doc.past.filter(x => x.stand !== 'here');
   // the rows shown at once: the nearest of a point, the first of an area; the rest of them fold, by year as well
   const all = doc.ahead.flatMap(([, list]) => list), shown = new Set((doc.point ? [...all].sort((a, b) => (a.m ?? Infinity) - (b.m ?? Infinity)) : all).slice(0, all.length > MOST + 2 ? MOST : all.length)), part = keep => doc.ahead.map(([y, list]) => [y, list.filter(x => shown.has(x) === keep)]).filter(([, list]) => list.length), rest = all.length - shown.size;
   const fold = (title, body) => `<details class="mk-fold"><summary>${esc(title)}</summary>${body}</details>`, sub = text => `<p class="mk-sub">${esc(text)}</p>`;
@@ -180,7 +184,7 @@ export const comingSource = (doc, lang) => (lang === 'en' ? `Years are those of 
 export function comingLines(v, {coming: c, L, lang, id, cfg}) {
   if (!c?.point || cfg.mode === 'base') return;
   const next = c.ahead.flatMap(([, list]) => list), near = m => x => x.m != null && x.m <= m, own = id === 'shoppingcenter' ? 60 : -1;      // a centre that closed is no news to itself
-  const to = (x, word, en) => L(`${x.m < 60 ? '<60 ม.' : metres(x.m, L)} ถึง${x.row.kind === 'station' ? 'สถานี' : ''}${x.row.th}ที่${word}`, `${x.m < 60 ? '<60 m' : metres(x.m, L)} to ${x.row.en}${x.row.kind === 'station' ? ' station' : ''}, ${en}`);      // the figure leads: the strip shows it large
+  const to = (x, word, en) => L(`${x.m < 60 ? '<60 ม.' : metres(x.m, L)} ถึง${x.row.kind === 'station' ? 'สถานี' : ''}${among(x.row.th)}ที่${word}`, `${x.m < 60 ? '<60 m' : metres(x.m, L)} to ${x.row.en}${x.row.kind === 'station' ? ' station' : ''}, ${en}`);      // the figure leads: the strip shows it large
   const rail = next.filter(near(1000)).find(x => x.row.kind === 'station' && x.stand === 'building'), went = [...next.filter(x => x.stand === 'going'), ...c.past.filter(x => x.stand !== 'here')].filter(near(1000)).find(x => x.row.kind === 'centre' && x.m > own), rival = id === 'shoppingcenter' && next.filter(near(3000)).find(x => x.row.kind === 'centre' && x.row.what === 'new' && x.stand !== 'going' && x.m > 50);
   const day = x => dayText(x.row.open, lang), opens = x => L(`คาดเปิดปี ${periodLabel(x.row.open.slice(0, 4), 'th')}`, `expected in ${x.row.open.slice(0, 4)}`);
   if (rail) v.say('opportunity', 'soon', 'ahead', 0.45, to(rail, 'กำลังสร้าง', 'being built'), opens(rail));

@@ -463,7 +463,7 @@ function changeBlock(m) {
 /** What its owners, the agencies and the press say is coming, late, just opened or closed (js/shell/coming.js). */
 function aheadBlock(m) {
   const c = m.coming, {L, lang} = m;
-  return !c ? '' : block(m, 'ahead', '', comingHtml(c, {lang, ico, where: m.area, view: m.at3, pressed: m.pressed}), comingSource(c, lang));
+  return !c ? '' : block(m, 'ahead', '', comingHtml(c, {lang, ico, where: m.area, view: m.at3, pressed: m.pressed, own: m.id}), comingSource(c, lang));
 }
 
 function methodHtml(m) {

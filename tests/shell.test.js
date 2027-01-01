@@ -294,8 +294,11 @@ test('header: the demo list is one entry per demo, grouped Land · Location · L
   // Road Accessibility (research.TH.roadaccessibility, Living, read 2026-12-25; montri-th/roadaccessibility) in 0.8.2.
   // Non-bank (research.TH.non-bank, Location, beside Bank; montri-th/nonbank) in 0.10.1.
   // Land for Sale (research.TH.land_for_sale, Land; montri-th/landsale) in 0.14.0.
+  // Condo for Sale (research.TH.condo_for_sale; montri-th/condosale) and Condo for Rent (research.TH.condo_for_rent;
+  // montri-th/condorent), and House for Sale (research.TH.house_for_sale; montri-th/housesale), Land (read 2026-12-30),
+  // in 0.16.0.
   const inGroup = group => DEMOS.filter(d => d.group === group).map(d => d.path);
-  assert.deepEqual(inGroup('Land'), ['condominium', 'hotel', 'housingestate', 'industrialestate', 'landexpropriation', 'landsale', 'office', 'shophouserent', 'shophousesale', 'shoppingcenter']);
+  assert.deepEqual(inGroup('Land'), ['condominium', 'condorent', 'condosale', 'hotel', 'housesale', 'housingestate', 'industrialestate', 'landexpropriation', 'landsale', 'office', 'shophouserent', 'shophousesale', 'shoppingcenter']);
   assert.deepEqual(inGroup('Location'), ['administrativearea', 'apparel', 'bank', 'beautyclinic', 'beautystores', 'camera', 'carservice', 'cinematheatre', 'commercialdistrict', 'company', 'factory', 'fitness', 'furniture', 'goldshops', 'grocery', 'hobbystores', 'luxurybrands', 'marketfoodcourt', 'massagespa', 'nail', 'nonbank', 'opticalshops', 'pet', 'pharmacy', 'playground', 'restaurant', 'salonbarber', 'sportstores', 'touristdestination']);
   assert.deepEqual(inGroup('Living'), ['artsedutainment', 'governmentoffice', 'hospital', 'park', 'population', 'resident', 'road', 'roadaccessibility', 'school', 'temple', 'transit', 'university']);
   // Industrial Estate lives inside the Factory repository (0.5.4): its GitHub Pages path is factory/industrialestate,
@@ -494,8 +497,8 @@ test('header: the list ends with all demos on the showcase, in the page language
   assert.match(html, /<p class="dataset-hub"><a class="dataset-link" href="https:\/\/montri-th\.github\.io\/CityMETER\/demos\/\?at=BKK\/D\/1039">ดูเดโมทั้งหมด<\/a><\/p>$/);
   const office = DEMOS.find(d => d.path === 'office'), thai = DEMOS.find(d => !d.en);
   assert.equal(office.en, true, 'Office declares English (0.5.0)');
-  assert.deepEqual(DEMOS.filter(d => d.en).map(d => d.path).sort(), ['administrativearea', 'apparel', 'artsedutainment', 'bank', 'beautyclinic', 'beautystores', 'carservice', 'cinematheatre', 'commercialdistrict', 'company', 'condominium', 'factory', 'furniture', 'goldshops', 'governmentoffice', 'hobbystores', 'hospital', 'hotel', 'housingestate', 'industrialestate', 'landexpropriation', 'landsale', 'marketfoodcourt', 'massagespa', 'nail', 'nonbank', 'office', 'opticalshops', 'park', 'pet', 'pharmacy', 'playground', 'population', 'resident', 'restaurant', 'road', 'roadaccessibility', 'salonbarber', 'school', 'shophouserent', 'shophousesale', 'shoppingcenter', 'sportstores', 'temple', 'touristdestination', 'university'],
-    'Hotel and Hospital declare English (0.5.1); School, Government Office and Factory (0.5.2); Pharmacy and Restaurants (0.5.3); Industrial Estate (0.5.4); University (0.6.1); Commercial District (0.6.2); Housing Estate (0.6.3); Shopping Center (0.6.4); Tourism (0.6.6); Administrative Area (0.6.7); Road (0.6.8); Optical Shops (0.6.9); Tourist Destination, renamed from Tourism (0.6.10); Company (0.6.11); Population (0.7.5); Land Expropriation (0.7.6); the fifteen demos of 0.7.7; the seven demos of 0.7.8; Resident (0.8.1); Road Accessibility (0.8.2); Land for Sale (0.14.0)');
+  assert.deepEqual(DEMOS.filter(d => d.en).map(d => d.path).sort(), ['administrativearea', 'apparel', 'artsedutainment', 'bank', 'beautyclinic', 'beautystores', 'carservice', 'cinematheatre', 'commercialdistrict', 'company', 'condominium', 'condorent', 'condosale', 'factory', 'furniture', 'goldshops', 'governmentoffice', 'hobbystores', 'hospital', 'hotel', 'housesale', 'housingestate', 'industrialestate', 'landexpropriation', 'landsale', 'marketfoodcourt', 'massagespa', 'nail', 'nonbank', 'office', 'opticalshops', 'park', 'pet', 'pharmacy', 'playground', 'population', 'resident', 'restaurant', 'road', 'roadaccessibility', 'salonbarber', 'school', 'shophouserent', 'shophousesale', 'shoppingcenter', 'sportstores', 'temple', 'touristdestination', 'university'],
+    'Hotel and Hospital declare English (0.5.1); School, Government Office and Factory (0.5.2); Pharmacy and Restaurants (0.5.3); Industrial Estate (0.5.4); University (0.6.1); Commercial District (0.6.2); Housing Estate (0.6.3); Shopping Center (0.6.4); Tourism (0.6.6); Administrative Area (0.6.7); Road (0.6.8); Optical Shops (0.6.9); Tourist Destination, renamed from Tourism (0.6.10); Company (0.6.11); Population (0.7.5); Land Expropriation (0.7.6); the fifteen demos of 0.7.7; the seven demos of 0.7.8; Resident (0.8.1); Road Accessibility (0.8.2); Land for Sale (0.14.0); Condo for Sale, Condo for Rent and House for Sale (0.16.0)');
   assert.equal(demoHref(office, '?at=BKK/D/1039&lang=en', 'en'), 'https://montri-th.github.io/office/?at=BKK/D/1039&lang=en');
   assert.equal(demoHref(thai, '?at=BKK/D/1039&lang=en', 'en'), `https://montri-th.github.io/${thai.path}/?at=BKK/D/1039`, 'a demo without English opens in Thai');
   assert.equal(demoHref(office, '', 'en'), 'https://montri-th.github.io/office/?lang=en');
@@ -1972,6 +1975,10 @@ test('what opens, grows or closes around a place: an area by its codes, a point 
   // a centre that closed is no news to itself, and is to a shop inside it
   const here = {...near, ahead: [], past: near.past.map(x => ({...x, m: 20}))}, words = id => { const out = []; comingLines({say: (...x) => out.push(x[4])}, {coming: here, L: th => th, lang: 'th', id, cfg: {mode: 'market'}}); return out; };
   assert.deepEqual(words('shoppingcenter'), []); assert.match(words('bank')[0], /^<60 ม\. ถึง.+ที่(ปิดแล้ว|แจ้งว่าปิด)$/);
+  // … and its own row reads “here” on its own page, a distance on any other; a name that ends in a bracket or a figure keeps a space before the Thai word (0.16.0)
+  const text = own => comingHtml({...near, past: near.past.map(x => ({...x, m: 20}))}, {lang: 'th', ico: () => '', view: {lon: 102.83, lat: 16.43}, own}).replace(/<[^>]+>/g, ' ');
+  assert.match(text('shoppingcenter'), /ที่นี่ ·/); assert.doesNotMatch(text('bank'), /ที่นี่ ·/); assert.match(text('bank'), /ไม่ถึง 60 ม\./);
+  for (const [th, wanted] of [['ห้าง (เดิม)', 'ถึงห้าง (เดิม) ที่'], ['ห้าง 2', 'ถึงห้าง 2 ที่'], ['ห้างเอ', 'ถึงห้างเอที่']]) { here.past = near.past.map(x => ({...x, m: 20, row: {...x.row, th}})); assert.ok(words('bank')[0].includes(wanted), words('bank')[0]); }
 });
 
 test('a map that cannot start says why in words, never in the text of the error (0.15.0)', async () => {

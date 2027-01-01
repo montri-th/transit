@@ -34,7 +34,7 @@ const homeOf = (kind, at = null) => (kind === 'area' && at && (at.kind === 'D' |
 export const MAIN_ITEM = Object.freeze({hotel: 'hotel', hospital: 'facility', school: 'school', office: 'office', governmentoffice: 'office', factory: 'factory',
   industrialestate: 'estate', condominium: 'record', housingestate: 'site', artsedutainment: 'place', park: 'park', temple: 'place', marketfoodcourt: 'place',
   touristdestination: 'attraction', shophouserent: 'listing', shophousesale: 'listing', shoppingcenter: 'venue', transit: 'station', university: 'site',
-  landexpropriation: 'decree', company: 'building', road: 'section', landsale: 'listing', condosale: 'listing', condorent: 'listing', housesale: 'listing'});
+  landexpropriation: 'decree', company: 'building', road: 'section', landsale: 'listing', condosale: 'record', condorent: 'record', housesale: 'estate'});
 /** Where a demo keeps its brand or its group when that is a filter and no `n`: demo → parameter. */
 const BRAND_FILTER = Object.freeze({grocery: 'f.brand', fitness: 'f.brand', pharmacy: 'f.brand', restaurant: 'f.brand', hotel: 'f.brand'});
 const GROUP_FILTER = Object.freeze({shoppingcenter: 'f.operator', hotel: 'f.chain', factory: 'f.group'});

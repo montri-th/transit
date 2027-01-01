@@ -59,6 +59,11 @@
  * (research.TH.temple; montri-th/temple); every one is on the shell (`at`) with English pages.
  * Land for Sale (research.TH.land_for_sale; montri-th/landsale), in Land, joins in 0.14.0, 2027-01-01, at the owner's
  * request: the first of the demos of property on offer.
+ * Condo for Sale (research.TH.condo_for_sale; montri-th/condosale) and Condo for Rent (research.TH.condo_for_rent;
+ * montri-th/condorent), in Land (registry read 2026-12-30), join in 0.16.0, 2027-01-01, at the owner's request: what
+ * listings ask on the condominiums of Condominium, floor by floor. House for Sale (research.TH.house_for_sale;
+ * montri-th/housesale), in Land (registry read 2026-12-30), joins with them: what listings ask for a whole house, and
+ * which estates of Housing Estate have listings.
  * Resident (montri-th/resident: the registered people of every subdistrict placed in the buildings that should be homes;
  * no row in the dataset registry yet) joins in 0.8.1, 2026-12-25, in Living beside Population, at the owner's request.
  * Road Accessibility (registry research.TH.roadaccessibility, group Living with review status needs_review, read 2026-12-25;
@@ -76,7 +81,10 @@ export const GROUPS = Object.freeze(['Land', 'Location', 'Living']);
 
 export const DEMOS = Object.freeze([
   {path: 'condominium', name: 'Condominium', group: 'Land', at: true, en: true},
+  {path: 'condorent', name: 'Condo for Rent', group: 'Land', at: true, en: true},
+  {path: 'condosale', name: 'Condo for Sale', group: 'Land', at: true, en: true},
   {path: 'hotel', name: 'Hotel', group: 'Land', at: true, en: true},
+  {path: 'housesale', name: 'House for Sale', group: 'Land', at: true, en: true},
   {path: 'housingestate', name: 'Housing Estate', group: 'Land', at: true, en: true},
   {path: 'industrialestate', pages: 'factory/industrialestate', name: 'Industrial Estate', group: 'Land', at: true, en: true},
   {path: 'landexpropriation', name: 'Land Expropriation', group: 'Land', at: true, en: true},
