@@ -48,7 +48,7 @@ import {createCodec, createNavigator} from './shell/url.js';
 import {createSubLevel, districtOfCode, provinceOfCode, fitArea} from './sublevel.js';
 import {areaName} from './shell/subareas.js';
 import {placeStations, buildStationModel, buildDistrictLevel, districtRank, renderStationArea} from './station-area.js';
-import {mapBudget, budgetPixelRatio, reloadOnContextLoss} from './shell/maplibre-guard.js';
+import {mapBudget, budgetPixelRatio, reloadOnContextLoss, mapTrouble} from './shell/maplibre-guard.js';
 import {pageTitle} from './shell/title.js';
 import {installFinder} from './shell/finder.js';
 import * as FIND from './find.js';
@@ -943,7 +943,7 @@ async function startMap() {
     initMap();
   } catch (e) {
     el.hidden = false;
-    el.innerHTML = `<p>โหลดแผนที่ไม่สำเร็จ ข้อมูล ตาราง และกราฟยังใช้งานได้</p><p class="hint">${esc(e.message || '')}</p><button type="button" class="btn">ลองโหลดแผนที่ใหม่</button>`;
+    el.innerHTML = `<p>โหลดแผนที่ไม่สำเร็จ ข้อมูล ตาราง และกราฟยังใช้งานได้</p><p class="hint">${esc(mapTrouble(e))}</p><button type="button" class="btn">ลองโหลดแผนที่ใหม่</button>`;
     el.querySelector('button').onclick = event => { event.target.disabled = true; startMap(); };
     console.warn(e);
   }

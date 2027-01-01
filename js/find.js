@@ -36,7 +36,7 @@ export function* searchEntries({data}) {
       const p = provinceByCode(s.provinceCode);
       places.set(key, [...(s.lineIds || []).flatMap(id => { const l = lineById.get(id); return l ? [l.name, l.nameEn, l.short] : []; }), s.district, p?.th, p?.en]);
     }
-    yield {id: s.id, kind: 'station', name: s.name, nameEn: s.nameEn, codes: s.codes, within: places.get(key), province: s.provinceCode || '', station: s};
+    yield {id: s.id, kind: 'station', name: s.name, nameEn: s.nameEn, aka: s.aka, codes: s.codes, within: places.get(key), province: s.provinceCode || '', station: s};
   }
 }
 

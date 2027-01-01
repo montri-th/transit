@@ -9,8 +9,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {TARGET_WORDS, KIND_WORD, targetsOf, saidText, targetFacts, buildPipeline, pipelineSection} from '../js/pipeline.js';
 import {summarize} from '../js/model.js';
-import {buildLineProfile} from '../js/profile-model.js';
-import {renderLine, renderOverview} from '../js/panel.js';
+import {searchEntries} from '../js/find.js';
+import {buildLineProfile, buildStationDetail} from '../js/profile-model.js';
+import {renderLine, renderOverview, renderStation} from '../js/panel.js';
 
 const data = JSON.parse(readFileSync(new URL('../data/transit.json', import.meta.url), 'utf8'));
 const text = html => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
@@ -35,6 +36,23 @@ test('the 32 stations of Ban Phai–Nakhon Phanom carry a contract completion, n
   const html = renderLine(buildLineProfile(l, data.stations, {stationById: byId, lineById: new Map(data.lines.map(x => [x.id, x])), systems: data.systems}));
   assert.ok(text(html).includes('กำหนดเสร็จตามสัญญา สัญญาที่ 1 (บ้านไผ่–หนองพอก) 2572 สัญญาที่ 2 (หนองพอก–สะพานมิตรภาพ 3) 2571'), text(html).slice(0, 400));
   assert.ok(!RAW.test(text(html)) && !/วันเปิด/.test(text(html)), 'no shorthand and no opening date in the line panel');
+});
+
+test('a station being built: an English name with who spells it so, and its targets in words, never the shorthand of the sheet', () => {
+  const byId = new Map(data.stations.map(s => [s.id, s])), lineById = new Map(data.lines.map(x => [x.id, x]));
+  const building = data.stations.filter(s => s.id.startsWith('CONSTCAT:'));
+  assert.equal(building.length, 110);
+  for (const s of building) {
+    assert.ok(/^[A-Z][A-Za-z0-9 ().'-]+$/.test(s.nameEn), `${s.id}: ${s.nameEn}`);
+    assert.ok(['operator', 'press', 'rtgs'].includes(s.nameEnFrom), s.id);
+    const t = text(renderStation(buildStationDetail(s, {stationById: byId, lineById}), {lineById}));
+    assert.ok(!RAW.test(t.replace(s.nameEn, '')) && !/วันเปิดจริง/.test(t), `${s.id}: ${t.slice(0, 400)}`);
+    assert.equal(t.includes('ถอดเสียงจากชื่อไทย'), s.nameEnFrom === 'rtgs', s.id);
+  }
+  const renamed = building.filter(s => s.aka);
+  assert.deepEqual(renamed.map(s => `${s.aka[0]} → ${s.name}`).sort(), ['กลางบางซื่อ → กลางกรุงเทพอภิวัฒน์', 'บ้านป่าซาง → ชุมทางบ้านป่าซาง', 'บ้านสันป่าเหียง → สันป่าเหียง', 'บ้านหนองแวงไร่ → ชุมทางหนองแวงไร่'].sort());
+  const found = [...searchEntries({data})].find(e => e.id === renamed[0].id);
+  assert.deepEqual(found.aka, renamed[0].aka, 'the former name still finds the station');
 });
 
 test('the section: the selection\'s counts, one row per line under construction, the stated years in the sources\' words', () => {

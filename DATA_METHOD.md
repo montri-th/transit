@@ -174,6 +174,14 @@ node --test tests/operator-logos.test.js
 - **สายไม่ถูกแบ่ง:** สายวิ่งผ่านหลายเขต หน้านี้จึงบอกว่ามีสายใดจอดในพื้นที่ ไม่นับสายเป็นของเขตใด
 - **สี:** ระดับจำนวนสถานีชุดเดียวกับจังหวัด คำนวณจากแขวงหรือตำบลของเขตที่เปิด (`js/station-area.js`)
 
+## 15. ชื่ออังกฤษของสถานีที่กำลังสร้าง และความคืบหน้าล่าสุด (รอบ 1 ม.ค. 2570)
+
+- **ชื่ออังกฤษครบ 110 สถานีในโครงการก่อสร้าง** (`nameEn` กับ `nameEnFrom`): 60 ชื่อตามที่การรถไฟ รฟม. หรือเว็บของโครงการพิมพ์ (`operator`) · 20 ชื่อตามข่าว (`press`) · 30 ชื่อหน้านี้ถอดเสียงจากชื่อไทยตามหลักราชบัณฑิตเพราะไม่พบชื่อทางการ (`rtgs`) บนแผงสถานีจึงมีคำว่า “ถอดเสียงจากชื่อไทย” ต่อท้าย · ที่มาของแต่ละชื่ออยู่ใน `scripts/rounds/2027-01-01.json`
+- **ชื่อไทยที่โครงการเปลี่ยนแล้ว 4 ชื่อ:** กลางกรุงเทพอภิวัฒน์ (เดิม กลางบางซื่อ) · สันป่าเหียง · ชุมทางบ้านป่าซาง · ชุมทางหนองแวงไร่ ชื่อเดิมยังค้นเจอ (`aka`)
+- **ความคืบหน้าที่ใหม่กว่ารอบตุลาคม:** สายสีส้มช่วงตะวันตก 38.50% ทั้งโครงการ และงานระบบ 7.89% · ช่วงตะวันออก งานระบบ 76.56% · เด่นชัย–เชียงราย–เชียงของ 74.076% ทั้งหมด ณ 31 ต.ค. 2569 ตามข่าวที่อ้างหน่วยงานเจ้าของโครงการ อ่านเมื่อ 1 ม.ค. 2570 · สายอื่นยังเป็นค่ารอบเดิมพร้อมวันของมัน
+- **เป้าหมายบนแผงสถานี** อ่านผ่าน `js/pipeline.js#TARGET_WORDS` เหมือนแผงสาย คำย่อของชีตวิจัยจึงไม่ขึ้นบนหน้า
+- **ทำซ้ำ:** `python3 -I scripts/apply-round.py scripts/rounds/2027-01-01.json` (`--check` เทียบทุกไบต์)
+
 ## Names, links and people round a point (release 0.5.15)
 
 - **A name typed.** The list under the search box is made in the browser from the data of this page (`js/find.js`) and from the names of provinces, districts and subdistricts of CityMETER · Administrative Area (`data/market/names.json`). A name written another way, on the other keyboard layout or with a word one or two keys off is still found; a guess stands apart under its own heading. A press opens the view the name means, and nothing in the data changes.

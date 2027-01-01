@@ -17,11 +17,26 @@
  *
  * Part of the shared CityMETER demo shell: edit it in every repository at once (js/shell/manifest.json).
  */
+import {LANG} from './i18n.js';
+
 export const GUARDED_VERSION = '5.6.2';
 
 /** The map of this page: every page hands it to one of the guards below (0.11.0; js/shell/zones.js draws on it). */
 let page = null;
 export const mapNow = () => page;
+
+/**
+ * Why the map did not start, in words a reader can act on (0.15.0). MapLibre throws the browser's record of a failed WebGL
+ * context as JSON text; until 0.14.0 a page printed that text as it came, wider than its box. What was thrown goes to the
+ * console. Pure but for that.
+ */
+export function mapTrouble(error, lang = LANG) {
+  const said = String(error?.message || error || ''), L = (th, en) => (lang === 'en' ? en : th);
+  if (said) globalThis.console?.warn('map', said);
+  if (/webgl/i.test(said)) return L('เบราว์เซอร์หรือเครื่องนี้ไม่เปิดกราฟิกสามมิติ (WebGL) ที่แผนที่ต้องใช้ ลองเบราว์เซอร์รุ่นใหม่ หรือเปิดการเร่งด้วยฮาร์ดแวร์ในการตั้งค่าของเบราว์เซอร์', 'This browser or device does not offer the 3D graphics (WebGL) the map needs. Try a recent browser, or turn on hardware acceleration in its settings.');
+  if (/fetch|network|import|timeout|timed out|load/i.test(said)) return L('อ่านไฟล์ของแผนที่ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง', 'The files of the map could not be read. Check the connection and try again.');
+  return L('ลองอีกครั้ง ถ้ายังไม่ขึ้นให้เปิดหน้านี้ในเบราว์เซอร์อื่น', 'Try again. If it still does not show, open this page in another browser.');
+}
 
 /** Wrap `children` of the ideal tiles the 5.6.2 check reads wrongly; returns how many it wrapped. */
 export function padOverscaledChildren(idealTileIDs, zoom, maxzoom) {
