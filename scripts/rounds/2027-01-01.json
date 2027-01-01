@@ -1,0 +1,598 @@
+{
+ "about": "What the round of 1 January 2027 adds to data/transit.json (scripts/apply-round.py): the English names of the stations being built, each with the page it was read from, and the progress the agencies reported since. from: operator = the railway or its project prints it; press = a newspaper's spelling; rtgs = written here from the Thai name by the Royal Thai General System, no official English name was found. th, thWas: the name the project uses today and the one in the research sheet, which stays a name the search finds.",
+ "readOn": "2027-01-01",
+ "names": {
+  "CONSTCAT:MRT_ORANGE:OR02": {
+   "en": "Bang Khun Non",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/the-orange-line"
+  },
+  "CONSTCAT:MRT_ORANGE:OR03": {
+   "en": "Siriraj",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/the-orange-line"
+  },
+  "CONSTCAT:MRT_ORANGE:OR04": {
+   "en": "Sanam Luang",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/the-orange-line"
+  },
+  "CONSTCAT:MRT_ORANGE:OR05": {
+   "en": "Democracy Monument",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/the-orange-line"
+  },
+  "CONSTCAT:MRT_ORANGE:OR06": {
+   "en": "Lan Luang",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/the-orange-line"
+  },
+  "CONSTCAT:MRT_ORANGE:OR07": {
+   "en": "Yommarat",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/the-orange-line"
+  },
+  "CONSTCAT:MRT_ORANGE:OR08": {
+   "en": "Ratchathewi",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/the-orange-line"
+  },
+  "CONSTCAT:MRT_ORANGE:OR09": {
+   "en": "Pratunam",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/the-orange-line"
+  },
+  "CONSTCAT:MRT_ORANGE:OR10": {
+   "en": "Ratchaprarop",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/the-orange-line"
+  },
+  "CONSTCAT:MRT_ORANGE:OR11": {
+   "en": "Din Daeng",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/the-orange-line"
+  },
+  "CONSTCAT:MRT_ORANGE:OR12": {
+   "en": "Pracha Songkhro",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/the-orange-line"
+  },
+  "CONSTCAT:MRT_ORANGE:OR13": {
+   "en": "Thailand Cultural Centre",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR14": {
+   "en": "MRTA",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR15": {
+   "en": "Wat Phraram Kao",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR16": {
+   "en": "Ramkhamhaeng 12",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR17": {
+   "en": "Ramkhamhaeng",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR18": {
+   "en": "SAT",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR19": {
+   "en": "Ramkhamhaeng 34",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR20": {
+   "en": "Yaek Lam Sali",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR21": {
+   "en": "Si Burapha",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR22": {
+   "en": "Khlong Ban Ma",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR23": {
+   "en": "Sammakon",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR24": {
+   "en": "Nom Klao",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR25": {
+   "en": "Rat Phatthana",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR26": {
+   "en": "Min Pattana",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR27": {
+   "en": "Keha Ramkhamhaeng",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR28": {
+   "en": "Min Buri",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_ORANGE:OR29": {
+   "en": "Yaek Rom Klao",
+   "from": "operator",
+   "source": "https://www.mrta-orangelineeast.com/en/structure"
+  },
+  "CONSTCAT:MRT_PURPLE:PP17": {
+   "en": "Parliament House",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP18": {
+   "en": "Si Yan",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP19": {
+   "en": "Vajira Hospital",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP20": {
+   "en": "National Library",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP21": {
+   "en": "Bang Khun Phrom",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP22": {
+   "en": "Democracy Monument",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP23": {
+   "en": "Sam Yot",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP24": {
+   "en": "Memorial Bridge",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP25": {
+   "en": "Wongwian Yai",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP26": {
+   "en": "Somdech Phra Pinklao Hospital",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP27": {
+   "en": "Dao Khanong",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP28": {
+   "en": "Bang Pakaeo",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP29": {
+   "en": "Bang Pakok",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP30": {
+   "en": "Yaek Pracha Uthit",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP31": {
+   "en": "Rat Burana",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP32": {
+   "en": "Phra Pradaeng",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:MRT_PURPLE:PP33": {
+   "en": "Khru Nai",
+   "from": "operator",
+   "source": "https://www.mrta.co.th/en/rat-burana"
+  },
+  "CONSTCAT:THAI_CHINA_HSR_PHASE1:ROSTER01": {
+   "en": "Krung Thep Aphiwat Central Terminal",
+   "from": "operator",
+   "source": "https://www.highspeedrail-thai-china.com/en/project-route-and-stations/",
+   "th": "กลางกรุงเทพอภิวัฒน์",
+   "thWas": "กลางบางซื่อ",
+   "thSource": "https://www.highspeedrail-thai-china.com/en/project-route-and-stations/"
+  },
+  "CONSTCAT:THAI_CHINA_HSR_PHASE1:ROSTER02": {
+   "en": "Don Mueang",
+   "from": "operator",
+   "source": "https://www.highspeedrail-thai-china.com/en/project-route-and-stations/"
+  },
+  "CONSTCAT:THAI_CHINA_HSR_PHASE1:ROSTER03": {
+   "en": "Ayutthaya",
+   "from": "operator",
+   "source": "https://www.highspeedrail-thai-china.com/en/project-route-and-stations/"
+  },
+  "CONSTCAT:THAI_CHINA_HSR_PHASE1:ROSTER04": {
+   "en": "Saraburi",
+   "from": "operator",
+   "source": "https://www.highspeedrail-thai-china.com/en/project-route-and-stations/"
+  },
+  "CONSTCAT:THAI_CHINA_HSR_PHASE1:ROSTER05": {
+   "en": "Pak Chong",
+   "from": "operator",
+   "source": "https://www.highspeedrail-thai-china.com/en/project-route-and-stations/"
+  },
+  "CONSTCAT:THAI_CHINA_HSR_PHASE1:ROSTER06": {
+   "en": "Nakhon Ratchasima",
+   "from": "operator",
+   "source": "https://www.highspeedrail-thai-china.com/en/project-route-and-stations/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER01": {
+   "en": "Den Chai",
+   "from": "operator",
+   "source": "https://railway.co.th/RailwayMiddleFile/PlanIMG/123/133251687977363229_SRT_AR2022A.pdf#page=135"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER02": {
+   "en": "Sung Men",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER03": {
+   "en": "Phrae",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER04": {
+   "en": "Mae Kham Mi",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER05": {
+   "en": "Nong Siao",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER06": {
+   "en": "Song",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER07": {
+   "en": "Mae Tip",
+   "from": "rtgs",
+   "source": "https://www.srt-denchai-chiangrai-chiangkhong.com/%E0%B8%A3%E0%B8%B2%E0%B8%A2%E0%B8%A5%E0%B8%B0%E0%B9%80%E0%B8%AD%E0%B8%B5%E0%B8%A2%E0%B8%94%E0%B9%82%E0%B8%84%E0%B8%A3%E0%B8%87%E0%B8%81%E0%B8%B2%E0%B8%A32"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER08": {
+   "en": "Ngao",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER09": {
+   "en": "Pong Tao",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER10": {
+   "en": "University of Phayao",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER11": {
+   "en": "Ban Thok Wak",
+   "from": "rtgs",
+   "source": "https://www.srt-denchai-chiangrai-chiangkhong.com/%E0%B8%A3%E0%B8%B2%E0%B8%A2%E0%B8%A5%E0%B8%B0%E0%B9%80%E0%B8%AD%E0%B8%B5%E0%B8%A2%E0%B8%94%E0%B9%82%E0%B8%84%E0%B8%A3%E0%B8%87%E0%B8%81%E0%B8%B2%E0%B8%A32"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER12": {
+   "en": "Phayao",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER13": {
+   "en": "Dong Chen",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER14": {
+   "en": "Ban Rong",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER15": {
+   "en": "Ban Mai",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER16": {
+   "en": "Pa Daet",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER17": {
+   "en": "Pa Ngae",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER18": {
+   "en": "Ban Pong Kluea",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER19": {
+   "en": "San Pa Hiang",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/",
+   "th": "สันป่าเหียง",
+   "thWas": "บ้านสันป่าเหียง",
+   "thSource": "https://www.srt-denchai-chiangrai-chiangkhong.com/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER20": {
+   "en": "Chiang Rai",
+   "from": "operator",
+   "source": "https://railway.co.th/RailwayMiddleFile/PlanIMG/123/133251687977363229_SRT_AR2022A.pdf#page=135"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER21": {
+   "en": "Thung Ko",
+   "from": "rtgs",
+   "source": "https://www.srt-denchai-chiangrai-chiangkhong.com/%E0%B8%A3%E0%B8%B2%E0%B8%A2%E0%B8%A5%E0%B8%B0%E0%B9%80%E0%B8%AD%E0%B8%B5%E0%B8%A2%E0%B8%94%E0%B9%82%E0%B8%84%E0%B8%A3%E0%B8%87%E0%B8%81%E0%B8%B2%E0%B8%A32"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER22": {
+   "en": "Wiang Chiang Rung",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER23": {
+   "en": "Ban Pa Sang Junction",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/",
+   "th": "ชุมทางบ้านป่าซาง",
+   "thWas": "บ้านป่าซาง",
+   "thSource": "https://www.srt-denchai-chiangrai-chiangkhong.com/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER24": {
+   "en": "Ban Kiang",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER25": {
+   "en": "Si Don Chai",
+   "from": "press",
+   "source": "https://www.chiangraitimes.com/chiang-rai/chiang-rai-railway-project/"
+  },
+  "CONSTCAT:SRT_DENCHAI_CHIANGRAI_CHIANGKHONG:ROSTER26": {
+   "en": "Chiang Khong",
+   "from": "operator",
+   "source": "https://railway.co.th/RailwayMiddleFile/PlanIMG/123/133251687977363229_SRT_AR2022A.pdf#page=135"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ONEP50340-ROSTER27": {
+   "en": "Na Thon",
+   "from": "rtgs",
+   "source": "https://mgronline.com/business/detail/9680000090460"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ONEP50340-ROSTER29": {
+   "en": "Ban Klang",
+   "from": "rtgs",
+   "source": "https://mgronline.com/business/detail/9680000090460"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER00": {
+   "en": "Ban Phai",
+   "from": "operator",
+   "source": "https://www.railway.co.th/RailwayMiddleFile/NewsAndActImg/17599/133867426170554251_SRT%20V1_2568_Lo.pdf#page=7"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER01": {
+   "en": "Nong Waeng Rai Junction",
+   "from": "rtgs",
+   "source": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8",
+   "th": "ชุมทางหนองแวงไร่",
+   "thWas": "บ้านหนองแวงไร่",
+   "thSource": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER02": {
+   "en": "Phu Lek",
+   "from": "rtgs",
+   "source": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER03": {
+   "en": "Na Pho",
+   "from": "rtgs",
+   "source": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER04": {
+   "en": "Kut Rang",
+   "from": "rtgs",
+   "source": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER05": {
+   "en": "Borabue",
+   "from": "rtgs",
+   "source": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER06": {
+   "en": "Nong No",
+   "from": "rtgs",
+   "source": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER07": {
+   "en": "Maha Sarakham",
+   "from": "operator",
+   "source": "https://railway.co.th/RailwayMiddleFile/PlanIMG/123/133251687977363229_SRT_AR2022A.pdf#page=135"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER08": {
+   "en": "Khwao",
+   "from": "rtgs",
+   "source": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER09": {
+   "en": "Si Somdet",
+   "from": "rtgs",
+   "source": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER10": {
+   "en": "Si Kaeo",
+   "from": "rtgs",
+   "source": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER11": {
+   "en": "Roi Et",
+   "from": "operator",
+   "source": "https://railway.co.th/RailwayMiddleFile/PlanIMG/123/133251687977363229_SRT_AR2022A.pdf#page=135"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER12": {
+   "en": "Chiang Khwan",
+   "from": "rtgs",
+   "source": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER13": {
+   "en": "Pho Chai",
+   "from": "rtgs",
+   "source": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER14": {
+   "en": "Amphoe Phon Thong",
+   "from": "rtgs",
+   "source": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER15": {
+   "en": "Moei Wadi",
+   "from": "rtgs",
+   "source": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER16": {
+   "en": "Nong Phok",
+   "from": "rtgs",
+   "source": "https://srtbanphainongphokc1.com/Img_Stock.asp?id=8"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER17": {
+   "en": "Khok Sawang",
+   "from": "rtgs",
+   "source": "https://mgronline.com/business/detail/9680000090460"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER18": {
+   "en": "Hong Saeng",
+   "from": "rtgs",
+   "source": "https://mgronline.com/business/detail/9680000090460"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER19": {
+   "en": "Loeng Nok Tha",
+   "from": "rtgs",
+   "source": "https://mgronline.com/business/detail/9680000090460"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER20": {
+   "en": "Nikhom Kham Soi",
+   "from": "rtgs",
+   "source": "https://mgronline.com/business/detail/9680000090460"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER21": {
+   "en": "Ban Pong Daeng",
+   "from": "rtgs",
+   "source": "https://mgronline.com/business/detail/9680000090460"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER22": {
+   "en": "Mukdahan",
+   "from": "operator",
+   "source": "https://railway.co.th/RailwayMiddleFile/PlanIMG/123/133251687977363229_SRT_AR2022A.pdf#page=135"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER23": {
+   "en": "Ban Dan Kham",
+   "from": "rtgs",
+   "source": "https://mgronline.com/business/detail/9680000090460"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER24": {
+   "en": "Saphan Mittraphap 2",
+   "from": "rtgs",
+   "source": "https://mgronline.com/business/detail/9680000090460"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER25": {
+   "en": "Wan Yai",
+   "from": "rtgs",
+   "source": "https://mgronline.com/business/detail/9680000090460"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER26": {
+   "en": "That Phanom",
+   "from": "rtgs",
+   "source": "https://mgronline.com/business/detail/9680000090460"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER27": {
+   "en": "Renu Nakhon",
+   "from": "rtgs",
+   "source": "https://mgronline.com/business/detail/9680000090460"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER30": {
+   "en": "Nakhon Phanom",
+   "from": "operator",
+   "source": "https://railway.co.th/RailwayMiddleFile/PlanIMG/123/133251687977363229_SRT_AR2022A.pdf#page=135"
+  },
+  "CONSTCAT:SRT_BANPHAI_NAKHONPHANOM:ROSTER31": {
+   "en": "Saphan Mittraphap 3",
+   "from": "rtgs",
+   "source": "https://mgronline.com/business/detail/9680000090460"
+  },
+  "CONSTCAT:SRT_MAPKABAO_CHIRA:ROSTER01": {
+   "en": "Muak Lek",
+   "from": "operator",
+   "source": "https://www.railway.co.th/RailwayMiddleFile/NewsAndActImg/17599/133867426170554251_SRT%20V1_2568_Lo.pdf#page=7"
+  }
+ },
+ "progress": [
+  {
+   "line": "MRT_ORANGE_WEST",
+   "metric": "ความก้าวหน้างานก่อสร้างทั้งโครงการ",
+   "value": 38.5,
+   "period": "2026-10-31",
+   "source": "https://www.thansettakij.com/economy/megaproject/673513"
+  },
+  {
+   "line": "MRT_ORANGE_WEST",
+   "metric": "ความก้าวหน้างานระบบไฟฟ้า ช่วงตะวันตก",
+   "value": 7.89,
+   "period": "2026-10-31",
+   "source": "https://www.thansettakij.com/economy/megaproject/673513"
+  },
+  {
+   "line": "MRT_ORANGE_EAST",
+   "metric": "ความก้าวหน้างานระบบไฟฟ้า ช่วงตะวันออก",
+   "value": 76.56,
+   "period": "2026-10-31",
+   "source": "https://www.bangkokbiznews.com/news/1260231"
+  },
+  {
+   "line": "SRT_DENCHAI_CHIANGRAI_CHIANGKHONG",
+   "metric": "ความก้าวหน้างานก่อสร้างทั้งโครงการ",
+   "value": 74.076,
+   "period": "2026-10-31",
+   "source": "https://www.thaipbs.or.th/news/content/572580"
+  }
+ ]
+}

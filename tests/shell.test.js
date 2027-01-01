@@ -34,7 +34,7 @@ import {createStore, itemOf, momentOf, offersCompare, comparable, rankRows, sayD
 import {decodeHomes, peopleWithin, roundPeople, HOMES_SCHEMA} from '../js/shell/residents.js';
 import {nearestFirst, LIT_LAYER} from '../js/shell/lit-places.js';
 import {figure, among, ruler} from '../js/shell/brief.js';
-import {createZones, ZONED, ZONES_SCHEMA, ZONE_ID, zoneOpen, watchZone, zonesPath, decodeZones, ringOf, zoneAt, zoneOf, inArea, readZone, sayGathering, unitOf, readWhy, readAsked, sayRule, zoneRoom, inOpenZone} from '../js/shell/zones.js';
+import {createZones, ZONED, ZONES_SCHEMA, ZONE_ID, zoneOpen, watchZone, zonesPath, decodeZones, ringOf, zoneAt, zoneOf, inArea, readZone, sayEdge, sayGathering, unitOf, readWhy, readAsked, sayRule, zoneRoom, inOpenZone} from '../js/shell/zones.js';
 import {twoPointBearing} from '../js/shell/camera.js';
 import {CLUSTERED, CLUSTERS_SCHEMA, clustersPath, decodeClusters, reaching, readCluster, sayCluster, sayChange} from '../js/shell/clusters.js';
 import {COUNT_PATH, ACTIONS, WORDS as COUNT_WORDS, tally, takeCounts, lineOf, readLine} from '../js/shell/tally.js';
@@ -1920,6 +1920,71 @@ test('market.js, its stylesheet and its icons travel together: the module reads 
   assert.match(css, /market-icons\.woff2/); assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /font-size:\s*(?:[0-9]|1[01])px/, 'no text under 12 px');
 });
 
+test('a site that publishes no market layer shows no market section: the file is asked for once and its place is taken away; a slow or broken one still says so (0.15.0)', async () => {
+  const {createMarket} = await import('../js/shell/market.js'), view = {code: 'KKN'};
+  for (const [error, absent] of [[Object.assign(new Error('data'), {status: 404}), true], [new Error('404 /data/market/index.json'), true], [new Error('HTTP 503'), false], [new Error('late'), false]]) {
+    let asked = 0;
+    const market = createMarket({fetchJSON: async () => { asked++; throw error; }, dataset: 'pharmacy'});
+    await market.ensure(view); const first = asked; await market.ensure(view);
+    assert.equal(market.state(view), 'failed');
+    assert.equal(asked === first, absent, `${error.message}: asked again only when it may come`);
+  }
+  const text = readFileSync(new URL('../js/shell/market.js', import.meta.url), 'utf8');
+  assert.match(text, /if \(absent\(\)\) \{ host\.remove\(\); strip\.remove\(\); return; \}/);
+});
+
+test('what opens, grows or closes: a date means its last day, a row stands as its source and the day allow, and nothing is called open or closed unchecked (0.15.0)', async () => {
+  const {endOf, standOf, dayText, decodeComing} = await import('../js/shell/coming.js'), on = '2027-01-01';
+  assert.deepEqual(['2027', '2027-Q2', '2028-02', '2027-01-19', '2030-11'].map(endOf), ['2027-12-31', '2027-06-30', '2028-02-29', '2027-01-19', '2030-11-30']);
+  const stand = (state, open, today = on) => standOf({state, open}, today);
+  assert.deepEqual([stand('building', '2027'), stand('building', '2026-Q4'), stand('announced', '2029'), stand('approved', '2029'), stand('delayed', '2027-Q1'), stand('delayed', '2026'), stand('opened', '2026-12'), stand('opened_partly', '2027-Q2'), stand('opened_partly', '2026-Q2'), stand('closed', '2026-07-31'), stand('closing', '2027-01-19'), stand('closing', '2027-01-19', '2027-01-20')],
+    ['building', 'late', 'said', 'said', 'moved', 'late', 'here', 'part', 'here', 'gone', 'going', 'left']);
+  assert.deepEqual([dayText('2027-Q2', 'th'), dayText('2027-Q2', 'en'), dayText('2027-Q2', 'th', true), dayText('2027', 'th', true), dayText('2030-07', 'en', true)], ['ไตรมาส 2 ปี 2570', 'Q2 2027', 'ไตรมาส 2', '', 'Jul']);
+  assert.throws(() => decodeComing({schema: 'x', rows: [], sources: []}), /citymeter-coming/);
+});
+
+test('what opens, grows or closes around a place: an area by its codes, a point by distance, the stations of a line as one row, late ones apart, and an empty list is not “nothing” (0.15.0)', async () => {
+  const {comingAt, comingHtml, sayComing, comingLines, comingSource, wayTo, halfWay} = await import('../js/shell/coming.js'), today = '2027-01-01';
+  const row = (id, more) => ({id, kind: 'centre', what: 'new', th: `ศูนย์ ${id}`, en: `Centre ${id}`, p: 'KKN', d: '4001', s: '400101', lon: 102.83, lat: 16.43, at: 'site', state: 'building', on: '2026-12-01', open: '2028', by: 'developer', grade: 'A', src: [0], ...more});
+  const rows = [row('A'), row('B', {lon: 102.84, state: 'announced', open: '2027-Q3', by: 'news'}), row('L', {state: 'building', open: '2026-06', lon: 102.835}), row('C', {state: 'closed', what: 'closed', open: '2026-07-31', lon: 102.832}), row('FAR', {lon: 103.4, d: '4004', s: '400401'}), row('U', {lon: undefined, lat: undefined, open: '2029'}),
+    ...[1, 2, 3].map(i => row(`S${i}`, {kind: 'station', sub: 'LINE', th: `สถานี ${i}`, en: `Stop ${i}`, lon: 102.83 + i / 1000, open: '2030', by: 'government'})), row('R', {kind: 'road', sub: 'motorway', lon: undefined, lat: undefined, d: '', s: undefined, line: ['_ibE_seK'], also: [['NMA', '']], open: '2030'})];
+  const doc = {schema: 'citymeter-coming/1', readOn: today, lines: {LINE: {th: 'สายทดสอบ', en: 'Test line'}}, sources: [['ต้นทาง', 'Origin', 'https://example.org/a?b=1&c=<x>', '2026-12-01']], rows};
+  const at = (view, o) => comingAt(doc, view, {today, ...o}), ids = c => c.ahead.map(([y, l]) => [y, l.map(x => `${x.row.id}${x.n > 1 ? `×${x.n}` : ''}`).join()]);
+  assert.deepEqual(ids(at({code: 'KKN'})), [['2027', 'B'], ['2028', 'A,FAR'], ['2029', 'U'], ['2030', 'S1×3,R']]); assert.deepEqual(ids(at({code: 'NMA'})), [['2030', 'R']]);
+  assert.deepEqual(ids(at({code: 'KKN/D/4004'})), [['2028', 'FAR']]); assert.equal(at({code: 'KKN/S/400199'}).far, 7); assert.equal(at({code: 'KKN/D/4001'}).late[0].row.id, 'L'); assert.deepEqual(at({code: 'TH'}).ahead.map(([y, l]) => [y, l.length]), [['2030', 2]]);
+  const near = at({lon: 102.83, lat: 16.43, province: 'KKN', district: '4001'});
+  assert.deepEqual(ids(near), [['2027', 'B'], ['2028', 'A'], ['2029', 'U'], ['2030', 'S1×3']], 'within 5 km, and a row of the district whose point is not known'); assert.equal(near.ahead[2][1][0].m, null); assert.ok(Math.abs(near.ahead[0][1][0].m - 1068) < 5);
+  assert.deepEqual([near.n, near.building, near.said, near.late.length, near.past.length], [5, 3, 1, 1, 1]);
+  assert.deepEqual(halfWay([[[100, 0], [100.001, 0]], [[100, 0], [100, 0.002], [100, 0.01]]]).map(v => +v.toFixed(6)), [100, 0.005], 'the middle of the longest line');
+  assert.deepEqual([wayTo(100, 13, 100, 14), wayTo(100, 13, 101, 13), wayTo(100, 13, 99, 12)].map(w => w[1]), ['north', 'east', 'south-west']);
+  for (const lang of ['th', 'en']) {
+    const html = comingHtml(near, {lang, ico: () => '', view: {lon: 102.83, lat: 16.43}, pressed: 'A'}), words = html.replace(/<[^>]+>/g, ' ');
+    assert.match(html, /data-value="A" aria-pressed="true"/); assert.doesNotMatch(html, /data-value="U"/, 'a row without a point is no button'); assert.match(html, /href="https:\/\/example\.org\/a\?b=1&amp;c=&lt;x&gt;" target="_blank" rel="noopener noreferrer"/); assert.doesNotMatch(words, /undefined|NaN|null/);
+    if (lang === 'en') assert.doesNotMatch(words, /[\u0e00-\u0e7f]/); else assert.match(words, /เลยกำหนดแล้ว ยังไม่พบว่าเปิด/);
+    assert.match(sayComing(at({code: 'KKN/D/4003'}), {lang, where: lang === 'en' ? 'X' : 'เอกซ์'}), lang === 'en' ? /does not hold every project/ : /ไม่ได้แปลว่าไม่มี/); assert.match(comingSource(near, lang), lang === 'en' ? /not a forecast by CityMETER/ : /ไม่ใช่การคาดการณ์ของ CityMETER/);
+  }
+  const {figure} = await import('../js/shell/brief.js');
+  for (const [lang, L] of [['en', (th, en) => en], ['th', th => th]]) {
+    const said = [], leads = []; comingLines({say: (kind, id, to, strength, lead, line) => { said.push([kind, id, to]); leads.push([lead, line]); }}, {coming: near, L, lang, id: 'shoppingcenter', cfg: {mode: 'market'}});
+    assert.deepEqual(said, [['opportunity', 'soon', 'ahead'], ['risk', 'went', 'ahead'], ['risk', 'rival', 'ahead']]);
+    for (const [lead, line] of leads) { assert.match(figure(lead).num, /^<?[1-9]/, `${lead}: the strip shows the distance large, never a 0`); assert.ok(line && !/undefined|null|NaN/.test(lead + line), lead); }
+  }
+  // a centre that closed is no news to itself, and is to a shop inside it
+  const here = {...near, ahead: [], past: near.past.map(x => ({...x, m: 20}))}, words = id => { const out = []; comingLines({say: (...x) => out.push(x[4])}, {coming: here, L: th => th, lang: 'th', id, cfg: {mode: 'market'}}); return out; };
+  assert.deepEqual(words('shoppingcenter'), []); assert.match(words('bank')[0], /^<60 ม\. ถึง.+ที่(ปิดแล้ว|แจ้งว่าปิด)$/);
+});
+
+test('a map that cannot start says why in words, never in the text of the error (0.15.0)', async () => {
+  const {mapTrouble} = await import('../js/shell/maplibre-guard.js'), warn = console.warn; console.warn = () => {};
+  const gl = new Error('{"requestedAttributes":{"alpha":true},"statusMessage":"Could not create a WebGL context","type":"webglcontextcreationerror","message":"Failed to initialize WebGL"}');
+  assert.match(mapTrouble(gl, 'th'), /WebGL/); assert.match(mapTrouble(gl, 'en'), /hardware acceleration/);
+  assert.match(mapTrouble(new TypeError('Failed to fetch dynamically imported module'), 'th'), /อินเทอร์เน็ต/); assert.match(mapTrouble(new Error('x'), 'en'), /another browser/); assert.ok(mapTrouble(null, 'th').length > 20);
+  for (const e of [gl, new Error('a "b" {c}'), null]) for (const lang of ['th', 'en']) assert.doesNotMatch(mapTrouble(e, lang), /[{}"<>]/);
+  console.warn = warn;
+  const app = new URL('../js/app.js', import.meta.url);
+  if (existsSync(app)) assert.doesNotMatch(readFileSync(app, 'utf8'), /class="hint"(?: translate="no")?>\$\{(?:esc|escapeHTML)\(e(?:rror)?\.message/, 'the page prints no error text');
+});
+
 test('a flat view takes the room beside the key when that shows the area larger; a phone and a page without a key keep their own (0.10.0)', async () => {
   const {roomier} = await import('../js/shell/camera.js'), rect = (left, top, width, height) => ({getBoundingClientRect: () => ({left, top, width, height, right: left + width, bottom: top + height})});
   const map = (width, height, [w, h]) => ({getContainer: () => rect(0, 48, width, height), cameraForBounds: (_, {padding: p}) => ({zoom: Math.log2(Math.min((width - p.left - p.right) / w, (height - p.top - p.bottom) / h))})});
@@ -2605,6 +2670,9 @@ test('zones: a neighbourhood is told by how its shops gather, what stands there 
   assert.equal(th.change, 'คนในทะเบียนของแขวงนี้ −29.7% จาก ธ.ค. 2561 ถึงล่าสุด'); assert.deepEqual(th.soon, ['สถานีสามยอด (สายสีม่วง) กำลังก่อสร้างใน 1 กม.']); assert.deepEqual(th.beside.map(b => b.n), ['12']);
   assert.equal(en.gather, '90% stand inside a centre, not along a street'); assert.equal(en.draft, 'Draft name, after the centre that stands here'); assert.equal(en.change, ''); assert.equal(en.people, '');
   assert.equal(unitOf('bank', 'th'), 'สาขา'); assert.equal(unitOf('goldshops', 'en'), 'shops');
+  // (0.15.0) a kind drawn on one sheet of a map says how far the sheet reaches; a register of the whole country has nothing to say
+  const sheet = {...cfg, covers: {box: [100, 13, 101, 14], th: 'แผนที่คลุมกรุงเทพฯ ที่อื่นรู้เฉพาะร้านเครือ', en: 'the map covers Bangkok; elsewhere only chains are known'}};
+  assert.equal(sayEdge({cfg: sheet}), sheet.covers.th); assert.match(sayEdge({lang: 'en', cfg: sheet}), /^The map covers Bangkok/); assert.equal(sayEdge({cfg}), ''); assert.equal(sayEdge({cfg: {...cfg, covers: {provinces: ['BKK'], th: 'ก', en: 'a'}}}), '');
   assert.match(sayGathering(data, {cfg}), /2\.6 เท่า.*300 ม\./); assert.match(sayGathering({gather: {how: 'apart', ratio: [0, 0, 0.6]}}, {lang: 'en', cfg}), /keep apart.*0\.6 times/);
   for (const text of [th.gather, th.norm, th.change, sayGathering(data, {cfg})]) assert.doesNotMatch(text, /เพราะ|สาเหตุ|ยอดขาย|ลูกค้า/);
 });

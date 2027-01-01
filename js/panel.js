@@ -158,7 +158,7 @@ export function renderStation(d, {lineById, logoFor = () => null}) {
   const c = d.construction;
   const work = c ? `<dt>ก่อสร้าง</dt><dd>${esc(c.stage || '')}${c.projectStage ? `<br><span class="hint">โครงการ: ${esc(c.projectStage)}</span>` : ''}${Number.isFinite(c.percent) ? `<br><span class="progress" role="img" aria-label="ความคืบหน้า${esc(c.percentScope || '')} ${dec(c.percent)} เปอร์เซ็นต์"><span class="progress-track"><span class="progress-fill" style="width:${Math.max(1, Math.min(100, c.percent))}%"></span></span><span class="progress-value">${dec(c.percent)}%</span></span><span class="hint">${esc(c.percentScope || '')}${c.period ? ` ณ ${esc(thaiDate(c.period))}` : ''}</span>` : ''}${!Number.isFinite(c.percent) && c.period ? `<br><span class="hint">หลักฐานล่าสุด ${esc(thaiDate(c.period))}</span>` : ''}</dd>
       ${Number.isFinite(c.projectPercent) ? `<dt>ทั้งโครงการ</dt><dd><strong class="data-number">${dec(c.projectPercent)}%</strong><br><span class="hint">${esc(c.projectMetric || '')}${c.projectPeriod ? ` · ${esc(thaiDate(c.projectPeriod))}` : ''}${c.evidence ? ` · ${link(c.evidence, 'แหล่ง')}` : ''}</span></dd>` : ''}
-      ${c.target ? `<dt>เป้าหมาย</dt><dd>${esc(c.target)}<br><span class="hint">ตามแหล่ง ไม่ใช่วันเปิดจริง</span></dd>` : ''}` : '';
+      ${targetFacts(c.target)}` : '';      // what the sources state, in words: the sheet's shorthand never reaches the page
   const building = d.building ? `<dt>อาคาร</dt><dd>${esc(d.building.name || 'อาคารสถานี')}<br><span class="hint">OpenStreetMap ${link(d.building.url, d.building.osmRef)}${d.building.heightNote ? ` · ${esc(d.building.heightNote)}` : ''}</span></dd>` : '';
   const connections = (d.connections || []).map(x => {
     const body = `<span class="station-seq" aria-hidden="true">${x.scope === 'future' ? '…' : '↔'}</span><span class="station-text"><strong>${esc(x.name)}</strong><span>${esc(x.lineName || '')}${x.pathway ? ` · ${esc(x.pathway)}` : ''}</span></span><span class="status-pill tone-${x.scope === 'future' ? 'pending' : 'neutral'}">${esc(SCOPE_PILL[x.scope] || x.status || '')}</span>`;
@@ -168,7 +168,7 @@ export function renderStation(d, {lineById, logoFor = () => null}) {
       <button type="button" class="btn quiet back" data-action="back">กลับ</button>
       <p class="eyebrow">สถานี${d.complex ? ` · จุดเปลี่ยนสาย ${esc(d.complex.name)}` : ''}</p>
       <h2>${esc(s.name)}</h2>
-      <p class="subtle">${esc([s.nameEn, (s.codes || []).join(' / ')].filter(Boolean).join(' · '))}</p>
+      <p class="subtle">${esc([s.nameEn && s.nameEnFrom === 'rtgs' ? `${s.nameEn} (ถอดเสียงจากชื่อไทย)` : s.nameEn, (s.codes || []).join(' / ')].filter(Boolean).join(' · '))}</p>
       <p class="store-status">${statusPill(s.status, s.statusBasis || '')}${s.elevation ? ` <span class="status-pill tone-neutral">${esc(ELEVATION_LABEL[s.elevation] || s.elevation)}</span>` : ''}</p>
       <ul class="chip-list" aria-label="สายที่ผ่านหรือเปลี่ยนได้ที่สถานีนี้">${lineChips}</ul>
       <dl class="facts">
